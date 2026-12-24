@@ -67,7 +67,11 @@ The claim is partially correct but contains outdated or incorrect values.
 
 #### ❌ False
 
-No reliable evidence supports the claim.
+Reliable sources contradict the claim.
+
+#### ❔ Couldn't verify
+
+Not enough evidence was found, or the check itself failed. This is never counted as False.
 
 ### Correct Fact Suggestions
 
@@ -77,10 +81,10 @@ When a claim is inaccurate or false, the system attempts to provide the latest v
 
 Users receive:
 
-* Verification status
-* Explanation
-* Corrected information
-* Summary statistics
+* Each claim marked up in its original sentence, with its page number
+* Verdict, explanation and corrected fact
+* Links to sources, with a label on any that could not be confirmed in the search record
+* A downloadable HTML report
 
 ## How It Works
 
@@ -94,11 +98,11 @@ PDF.js extracts text directly in the browser.
 
 ### Step 3: Identify Claims
 
-Llama 3.3 70B identifies important factual claims from the document.
+GPT-OSS 120B (on Groq) identifies important factual claims from the document.
 
 ### Step 4: Verify Claims
 
-Groq Compound performs live web-based verification.
+GPT-OSS 120B checks each claim using Groq's built-in browser search. If the search fails, the claim is marked "Couldn't verify" rather than answered from memory.
 
 ### Step 5: Generate Report
 
@@ -107,7 +111,8 @@ The application returns a structured report containing:
 * Verified claims
 * Inaccurate claims
 * False claims
-* Correct facts
+* Claims that couldn't be verified
+* Correct facts and sources
 
 ## Technology Stack
 
@@ -120,14 +125,10 @@ The application returns a structured report containing:
 
 ### AI Models
 
-#### Claim Extraction
+* `openai/gpt-oss-120b` on Groq, for claim extraction and verification
+* Groq browser search
 
-* Llama 3.3 70B Versatile
-
-#### Fact Verification
-
-* Groq Compound
-* Built-in Web Search
+The model name is set once, in `api/_groq.js`.
 
 ### Deployment
 
@@ -139,8 +140,12 @@ The application returns a structured report containing:
 Check-Facts/
 │
 ├── index.html
+├── styles.css
+├── app.js
 ├── api/
-│   └── chat.js
+│   ├── _groq.js      shared Groq client, limits and error handling
+│   ├── extract.js    finds claims in text
+│   └── verify.js     checks one claim with web search
 ├── package.json
 └── README.md
 ```
@@ -221,15 +226,15 @@ The application will be available through a public URL.
 ## Known Limitations
 
 * The application checks up to 10 claims per document.
-* Extremely large PDFs may not have every claim analyzed.
+* Only the first 48,000 characters of a document are read. The app says so when it stops early.
+* Scanned PDFs need OCR first, because they contain no text.
+* Groq rate limits can make a check pause between claims.
 * Verification quality depends on available web sources.
 * Some specialized claims may require manual review.
 
 ## Future Improvements
 
-* Source citations for every verification result
 * Confidence scores for claims
-* Downloadable verification reports
 * Support for DOCX and web URLs
 * Bulk document processing
 * Overall document trust score

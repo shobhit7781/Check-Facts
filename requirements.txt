@@ -1,3 +1,0 @@
-# This project uses Node.js and Vercel Serverless Functions.
-# Dependencies are managed via package.json.
-# No Python packages required.
