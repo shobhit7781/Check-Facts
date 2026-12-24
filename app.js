@@ -8,6 +8,10 @@ const LABELS = {
   Inaccurate: 'Inaccurate',
   False: 'False',
   Unverified: "Couldn't verify",
+  // States a claim passes through before it has a verdict
+  Waiting: 'Waiting',
+  Checking: 'Checking',
+  Skipped: 'Not checked',
 };
 
 const $ = (id) => document.getElementById(id);
@@ -198,7 +202,7 @@ function claimItem(r) {
   const finding = el('div', 'finding', passage);
   if (r.correctFact) finding.append(el('p', 'correction', r.correctFact));
   if (r.explanation) finding.append(el('p', '', r.explanation));
-  if (r.sources.length) {
+  if (r.sources?.length) {
     finding.append(el('ul', 'sources', ...r.sources.map((s) => {
       const link = el('a', '', s.title);
       link.href = s.url;
@@ -209,13 +213,13 @@ function claimItem(r) {
       const note = notes.filter(Boolean).join(', ');
       return el('li', '', link, note ? el('span', '', ` (${note})`) : '');
     })));
-  } else if (r.verdict !== 'Unverified') {
+  } else if (['Verified', 'Inaccurate', 'False'].includes(r.verdict)) {
     finding.append(el('p', 'notice', 'No sources were given for this verdict. Check it yourself before relying on it.'));
   }
-  return el('li', 'claim', verdict, finding);
+  return el('li', `claim ${kind}`, verdict, finding);
 }
 
-function summarise(results) {
+function summarise(results, total) {
   const n = (v) => results.filter((r) => r.verdict === v).length;
   const parts = [
     [n('Verified'), 'verified'],
@@ -223,7 +227,8 @@ function summarise(results) {
     [n('False'), 'false'],
     [n('Unverified'), "couldn't be verified"],
   ].filter(([count]) => count).map(([count, label]) => `${count}\u00a0${label}`);
-  return `${results.length} ${results.length === 1 ? 'claim' : 'claims'} checked: ${parts.join(', ')}`;
+  const count = results.length === total ? total : `${results.length} of ${total}`;
+  return `${count} ${total === 1 ? 'claim' : 'claims'} checked${parts.length ? ': ' : ''}${parts.join(', ')}`;
 }
 
 // ── The check itself ───────────────────────────────────────────────────────
@@ -233,11 +238,13 @@ async function check() {
   const { signal } = run;
   const results = [];
   let claims = [];
+  // Replaces a claim on the page as it moves from waiting to its verdict.
+  const show = (i, state) => $('claims').children[i].replaceWith(claimItem({ ...claims[i], ...state }));
 
   report = null;
   $('claims').replaceChildren();
   $('notice').textContent = '';
-  for (const id of ['example', 'report', 'download', 'check', 'choose']) $(id).hidden = true;
+  for (const id of ['example', 'key', 'report', 'download', 'check', 'choose']) $(id).hidden = true;
   $('stop').hidden = false;
   $('progress').value = 2;
   showMessage('Reading the PDF');
@@ -256,10 +263,15 @@ async function check() {
       $('notice').textContent = `This is a long document. Only the text up to page ${lastPage} of ${pages.length} is being checked.`;
     }
 
-    claims = await findClaims(chunks, signal);
+    claims = (await findClaims(chunks, signal)).map((c) => ({ claim: c.claim, place: locate(c.quote, pages) }));
     if (!claims.length) throw new Error('No checkable claims were found in this PDF.');
 
-    for (const [i, { claim, quote }] of claims.entries()) {
+    $('claims').append(...claims.map((c) => claimItem({ ...c, verdict: 'Waiting' })));
+    $('summary').textContent = summarise(results, claims.length);
+    $('report').hidden = false;
+
+    for (const [i, { claim }] of claims.entries()) {
+      show(i, { verdict: 'Checking' });
       showMessage(`Checking claim ${i + 1} of ${claims.length}`);
       $('progress').value = 25 + (i / claims.length) * 75;
       let answer;
@@ -270,11 +282,10 @@ async function check() {
         // A failed check says nothing about the claim, so never call it false.
         answer = { verdict: 'Unverified', explanation: `This check failed: ${err.message}`, correctFact: '', sources: [] };
       }
-      const result = { claim, place: locate(quote, pages), ...answer };
-      results.push(result);
-      $('report').hidden = false;
-      $('claims').append(claimItem(result));
-      $('summary').textContent = summarise(results);
+      results.push(answer);
+      show(i, answer);
+      $('claims').children[i].classList.add('fresh');
+      $('summary').textContent = summarise(results, claims.length);
     }
     closing = 'Finished';
   } catch (err) {
@@ -285,6 +296,7 @@ async function check() {
     }
   }
 
+  for (let i = results.length; i < claims.length; i++) show(i, { verdict: 'Skipped' });
   run = null;
   $('stop').hidden = true;
   $('check').hidden = $('choose').hidden = false;
@@ -317,6 +329,7 @@ $('download').addEventListener('click', async () => {
   if (report.closing !== 'Finished') main.append(el('p', 'notice', report.closing));
   const list = $('claims').cloneNode(true);
   list.style.marginTop = '32px';
+  for (const item of list.children) item.classList.remove('fresh');
   main.append(list);
   doc.body.append(main);
 

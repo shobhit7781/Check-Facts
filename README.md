@@ -81,6 +81,7 @@ When a claim is inaccurate or false, the system attempts to provide the latest v
 
 Users receive:
 
+* Every claim listed as soon as it is found, then marked as each check finishes
 * Each claim marked up in its original sentence, with its page number
 * Verdict, explanation and corrected fact
 * Links to sources, with a label on any that could not be confirmed in the search record
