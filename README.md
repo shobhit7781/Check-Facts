@@ -82,7 +82,7 @@ When a claim is inaccurate or false, the system attempts to provide the latest v
 Users receive:
 
 * Every claim listed as soon as it is found, then marked as each check finishes
-* Each claim marked up in its original sentence, with its page number
+* The PDF's own pages, with each claim marked where it appears and a note beside it
 * Verdict, explanation and corrected fact
 * Links to sources, with a label on any that could not be confirmed in the search record
 * A downloadable HTML report
@@ -142,11 +142,13 @@ Check-Facts/
 │
 ├── index.html
 ├── styles.css
-├── app.js
+├── app.js            the page: file choice, checking, results
+├── proof.js          reads the PDF and finds claims on its pages
 ├── api/
 │   ├── _groq.js      shared Groq client, limits and error handling
 │   ├── extract.js    finds claims in text
 │   └── verify.js     checks one claim with web search
+├── test/             run with `npm test`
 ├── package.json
 └── README.md
 ```

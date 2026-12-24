@@ -53,7 +53,8 @@ export function findAnswer(content) {
     for (let end = content.lastIndexOf('}'); end > start; end = content.lastIndexOf('}', end - 1)) {
       try {
         const parsed = JSON.parse(content.slice(start, end + 1));
-        if (VERDICTS.includes(parsed.verdict)) return parsed;
+        const verdict = VERDICTS.find((v) => v.toLowerCase() === String(parsed.verdict).trim().toLowerCase());
+        if (verdict) return { ...parsed, verdict };
         break;
       } catch { /* try a shorter slice */ }
     }
@@ -64,18 +65,31 @@ export function findAnswer(content) {
 // A model can invent URLs. "confirmed" means the address also appears in
 // Groq's record of the search; the page labels the rest.
 export function listSources(cited, trace) {
-  const seen = (trace ? JSON.stringify(trace) : '').toLowerCase();
+  const found = (trace ? JSON.stringify(trace) : '').match(/https?:\/\/[^\s"'\\<>\]]+/g) || [];
+  const visited = new Set(found.map(address));
   const sources = new Map();
   for (const s of Array.isArray(cited) ? cited : []) {
     let url;
     try { url = new URL(s?.url); } catch { continue; }
     if (!['http:', 'https:'].includes(url.protocol)) continue;
-    const address = (url.host + url.pathname).replace(/\/$/, '').toLowerCase();
     sources.set(url.href, {
       url: url.href,
       title: (typeof s.title === 'string' && s.title.trim().slice(0, 150)) || url.host,
-      confirmed: seen.includes(address),
+      confirmed: visited.has(address(url.href)),
     });
   }
   return [...sources.values()].slice(0, 5);
+}
+
+// Compares pages by site and path, ignoring "www.", query strings and any
+// punctuation that followed the link in running text.
+function address(link) {
+  let clean = link.replace(/[.,;:!?]+$/, '');
+  if (clean.endsWith(')') && !clean.includes('(')) clean = clean.slice(0, -1);
+  try {
+    const { host, pathname } = new URL(clean);
+    return (host.replace(/^www\./, '') + pathname.replace(/\/$/, '')).toLowerCase();
+  } catch {
+    return '';
+  }
 }

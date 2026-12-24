@@ -1,70 +1,55 @@
-/* Results are set out like a checked proof: the document's own words on the
-   sheet, the checker's verdict in the margin. */
+/* A proofreader's desk: blue pencil for the interface, red for corrections,
+   white paper for whatever is being checked. */
 
 :root {
+  --blue: #1d4e9e;
+  --blue-deep: #163d7d;
+  --blue-pale: #dbe6f5;
   --desk: #d7e3ec;
   --margin: #eaf1f6;
   --sheet: #ffffff;
   --ink: #14202b;
   --quiet: #465866;
-  --blue: #1d4e9e;
   --red: #b8232f;
   --green: #17694a;
   --ochre: #8a5200;
-  --strike: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 10' preserveAspectRatio='none'%3E%3Cpath d='M2 7C50 3 90 7 130 4S180 5 198 2' fill='none' stroke='%23b8232f' stroke-width='2.5' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
   --ui: 'Schibsted Grotesk', 'Segoe UI', sans-serif;
   --text: 'Literata', Georgia, serif;
   --hand: 'Nanum Pen Script', 'Segoe Print', cursive;
+  --paper-shadow: 0 1px 2px rgb(10 25 50 / 0.3), 0 18px 40px -12px rgb(10 25 50 / 0.45);
+  --side: max(40px, calc((100vw - 1240px) / 2));
+  --line: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 10' preserveAspectRatio='none'%3E%3Cpath d='M2 6C40 3 70 8 110 5S170 4 198 6' fill='none' stroke='%2317694a' stroke-width='2.5' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+  --strike: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 10' preserveAspectRatio='none'%3E%3Cpath d='M2 7C50 3 90 7 130 4S180 5 198 2' fill='none' stroke='%23b8232f' stroke-width='2.5' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+  --wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 10' preserveAspectRatio='none'%3E%3Cpath d='M0 5Q6 0 12 5T24 5' fill='none' stroke='%238a5200' stroke-width='2' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
+  --dash: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 10' preserveAspectRatio='none'%3E%3Cpath d='M2 6L8 5' fill='none' stroke='%23465866' stroke-width='2' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
-
-body {
-  margin: 0;
-  background: var(--desk);
-  color: var(--ink);
-  font: 400 1rem/1.5 var(--ui);
-}
-
-.page { max-width: 1040px; margin: 0 auto; padding: 56px 32px 96px; }
-
-h1, h2, p, ol, ul { margin: 0; }
-h1 { font-size: 1.75rem; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; }
-h2 { font-size: 1.5rem; font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; }
-
+body { margin: 0; background: var(--desk); color: var(--ink); font: 400 1rem/1.5 var(--ui); }
+h1, h2, h3, p, ol, ul, dl, dd, figure { margin: 0; }
 a { color: var(--blue); text-underline-offset: 3px; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
+.quiet, .notice { color: var(--quiet); }
+.notice { margin-top: 8px; }
 
-/* Opening */
-.intro { display: grid; grid-template-columns: 176px minmax(0, 1fr); align-items: start; margin-bottom: 40px; }
-.intro p { max-width: 56ch; padding-left: 32px; font-size: 1.125rem; }
-
-/* The example is a sheet like the results, and gives way to them */
-.example { display: grid; grid-template-columns: 176px minmax(0, 1fr); margin: 0; background: var(--sheet); }
-.example figcaption { padding: 92px 24px 24px; background: var(--margin); color: var(--quiet); font-size: 0.9375rem; }
-.example blockquote { margin: 0; padding: 72px 24px 64px 32px; font: 400 clamp(1.75rem, 4.7vw, 3.0625rem)/1.75 var(--text); letter-spacing: -0.02em; }
-.example .fix { position: relative; white-space: nowrap; }
-/* One short word, so the stroke can sit on top of the digits */
-.example mark.false { position: relative; background: none; }
-.example mark.false::after {
-  content: '';
-  position: absolute;
-  inset: 0 -0.08em;
-  background: var(--strike) no-repeat left 56% / 100% 0.3em;
+.button {
+  display: inline-block;
+  padding: 14px 24px;
+  border: 2px solid var(--blue);
+  border-radius: 4px;
+  background: var(--blue);
+  color: #fff;
+  font: 700 1.0625rem/1.25 var(--ui);
+  white-space: nowrap;
+  cursor: pointer;
 }
-.example ins {
-  position: absolute;
-  left: 0.1em;
-  bottom: 68%;
-  color: var(--red);
-  font: 400 1.1em/1 var(--hand);
-  letter-spacing: 0;
-  text-decoration: none;
-  transform: rotate(-4deg);
-}
+.button:hover { background: var(--blue-deep); border-color: var(--blue-deep); }
+.button.plain { background: transparent; color: var(--blue); }
+.button.plain:hover { background: var(--margin); }
 
-/* Checker's marks: pencil strokes, redrawn on each line the claim runs over */
+/* Pencil marks. In running text they repeat on each line the claim covers;
+   .stroke is the same mark placed over a rendered PDF page. */
 mark {
   padding-bottom: 0.2em;
   background: none no-repeat left bottom / 100% 0.3em;
@@ -72,118 +57,189 @@ mark {
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
-mark.verified { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 10' preserveAspectRatio='none'%3E%3Cpath d='M2 6C40 3 70 8 110 5S170 4 198 6' fill='none' stroke='%2317694a' stroke-width='2.5' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); }
-mark.false { background-image: var(--strike); background-position: left 52%; }
-mark.inaccurate { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 10' preserveAspectRatio='none'%3E%3Cpath d='M0 5Q6 0 12 5T24 5' fill='none' stroke='%238a5200' stroke-width='2' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); background-repeat: repeat-x; background-size: 0.8em 0.3em; }
-mark.unverified { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 10' preserveAspectRatio='none'%3E%3Cpath d='M2 6L8 5' fill='none' stroke='%23465866' stroke-width='2' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); background-repeat: repeat-x; background-size: 0.6em 0.3em; }
+.stroke { position: absolute; background: none no-repeat left bottom / 100% 32%; cursor: pointer; }
+mark.verified, .stroke.verified { background-image: var(--line); }
+mark.false, .stroke.false { background-image: var(--strike); background-position: left 55%; }
+mark.inaccurate, .stroke.inaccurate { background-image: var(--wave); background-repeat: repeat-x; background-size: 0.8em 0.3em; }
+.stroke.inaccurate { background-size: clamp(7px, 1cqw, 12px) 28%; }
+mark.unverified, .stroke.unverified { background-image: var(--dash); background-repeat: repeat-x; background-size: 0.6em 0.3em; }
+.stroke.unverified { background-size: clamp(6px, 0.9cqw, 10px) 32%; }
+.stroke.checking { background-color: rgb(29 78 158 / 0.24); }
+.stroke.waiting, .stroke.skipped { background-color: rgb(29 78 158 / 0.08); }
+.stroke.active { background-color: rgb(255 214 64 / 0.35); }
 
-/* On load the example is checked once, in reading order */
-@media (prefers-reduced-motion: no-preference) {
-  .example mark.false::after { animation: draw 0.45s ease-out 0.5s backwards; }
-  .example ins { animation: write 0.2s ease-out 0.95s backwards; }
-  .claim.fresh mark.verified, .claim.fresh mark.false { animation: draw 0.5s ease-out backwards; }
-  .example mark.verified { animation: draw 0.7s ease-out 1.3s backwards; }
-}
-@keyframes draw { from { background-size: 0 0.3em; } }
-@keyframes write { from { opacity: 0; } }
-
-/* Choosing a file */
-.picker {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  padding: 36px 40px 36px 24px;
+/* Opening screen */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 620px);
+  gap: 72px;
+  min-height: min(100vh, 800px);
+  padding: 40px var(--side) 0;
   background: var(--blue);
   color: #fff;
 }
-.picker.dragging { outline: 3px dashed #fff; outline-offset: -12px; }
-.picker strong { display: block; font-size: 1.5rem; line-height: 1.25; letter-spacing: -0.01em; overflow-wrap: anywhere; }
-.picker span { display: block; margin-top: 4px; color: #dbe6f5; }
-.picker .actions { display: flex; flex-wrap: wrap; gap: 12px; flex-shrink: 0; }
+.lead { display: flex; flex-direction: column; align-items: flex-start; padding-bottom: 64px; }
+.brand { font-size: 1.125rem; font-weight: 700; }
+h1 {
+  margin-top: auto;
+  padding-top: 40px;
+  font-size: clamp(2.375rem, 4.5vw, 4.25rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+.lede { max-width: 44ch; margin-top: 24px; color: var(--blue-pale); font-size: 1.125rem; }
+.picker { width: 100%; margin: 36px 0 auto; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .picker input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.picker :focus-visible, .picker input:focus-visible + label { outline: 3px solid #fff; outline-offset: 3px; }
+.hero :focus-visible, .picker input:focus-visible + label { outline: 3px solid #fff; outline-offset: 3px; }
+.hero .button { border-color: #fff; background: #fff; color: var(--blue); }
+.hero .button:hover { background: var(--blue-pale); border-color: var(--blue-pale); }
+.hero .button.plain { background: transparent; color: #fff; }
+.hero .button.plain:hover { background: var(--blue-deep); border-color: #fff; }
+.file { margin-bottom: 16px; font-size: 1.25rem; overflow-wrap: anywhere; }
+.file span, .hint { color: var(--blue-pale); }
+.file span { font-size: 1rem; }
+.hint { max-width: 46ch; margin-top: 16px; font-size: 0.9375rem; }
 
-.button {
-  display: inline-block;
-  padding: 12px 20px;
-  border: 2px solid var(--blue);
-  border-radius: 4px;
-  background: var(--blue);
+.status { width: 100%; margin-top: 24px; }
+.message { font-weight: 600; }
+.message.error { padding: 8px 14px; background: #fff; color: var(--red); }
+progress { display: block; width: 100%; height: 6px; margin-top: 10px; border: 0; background: var(--blue-deep); appearance: none; }
+progress::-webkit-progress-bar { background: var(--blue-deep); }
+progress::-webkit-progress-value { background: #fff; transition: width 0.3s; }
+progress::-moz-progress-bar { background: #fff; }
+
+/* The page hangs over the edge of the blue */
+.preview { position: relative; z-index: 1; align-self: end; margin-bottom: -56px; transform: rotate(1.2deg); }
+.sample { padding: 52px 28px 60px 48px; background: var(--sheet); color: var(--ink); box-shadow: var(--paper-shadow); }
+.sample h2 { margin-bottom: 28px; font: 600 1.875rem/1.2 var(--text); letter-spacing: -0.01em; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 24px; }
+.row + .row { margin-top: 20px; }
+.row > p:first-child { font: 400 1.0625rem/1.75 var(--text); }
+.row > .jot { font: 400 1.625rem/1 var(--hand); transform: rotate(-3deg); }
+.jot.verified { color: var(--green); }
+.jot.inaccurate { color: var(--ochre); }
+.jot.false { color: var(--red); }
+.jot.unverified { color: var(--quiet); }
+.preview canvas { display: block; width: 100%; max-height: 640px; object-fit: cover; object-position: top; background: #fff; box-shadow: var(--paper-shadow); }
+
+.key { padding: 112px var(--side) 80px; }
+.key h2 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.01em; }
+.key dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px 40px; margin-top: 20px; }
+.key dt { font: 400 1.5rem/1.6 var(--text); }
+.key dd { margin-top: 4px; color: var(--quiet); }
+
+.drop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: none;
+  place-items: center;
+  background: rgb(22 61 125 / 0.94);
   color: #fff;
-  font: 600 1rem/1.25 var(--ui);
-  white-space: nowrap;
-  cursor: pointer;
+  font-size: 2.5rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  pointer-events: none;
 }
-.button:hover { background: #163d7d; border-color: #163d7d; }
-.button.plain { background: transparent; color: var(--blue); }
-.button.plain:hover { background: var(--margin); }
+.dragging .drop { display: grid; }
 
-.picker .button { border-color: #fff; background: #fff; color: var(--blue); }
-.picker .button:hover { background: var(--desk); border-color: var(--desk); }
-.picker .button.plain { background: transparent; color: #fff; }
-.picker .button.plain:hover { background: #163d7d; border-color: #fff; }
+/* Once claims are found the hero folds into a bar and the document takes over */
+[data-view='proof'] .hero { position: sticky; top: 0; z-index: 5; display: block; min-height: 0; padding-top: 14px; padding-bottom: 14px; }
+[data-view='proof'] :is(h1, .brand, .lede, .hint, .preview), [data-view='proof'] .key { display: none; }
+[data-view='proof'] .lead { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto; gap: 8px 32px; align-items: center; padding: 0; }
+[data-view='proof'] .picker { display: contents; }
+[data-view='proof'] .file { margin: 0; font-size: 1.0625rem; }
+[data-view='proof'] .status { grid-column: 2; grid-row: 1; margin: 0; }
+[data-view='proof'] .actions { grid-column: 3; }
+[data-view='proof'] .hero .button { padding: 9px 16px; font-size: 1rem; }
 
-/* Key to the marks */
-.key { margin-top: 48px; }
-.key h2 { font-size: 1.125rem; }
-.key dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px 32px; margin: 16px 0 0; }
-.key dt { font: 400 1.25rem/1.6 var(--text); }
-.key dd { margin: 4px 0 0; color: var(--quiet); font-size: 0.9375rem; }
+/* The marked-up document */
+.report { padding: 48px var(--side) 120px; }
+.report-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 32px; margin-bottom: 40px; }
+.report-head h2 { font-size: clamp(1.75rem, 3.2vw, 2.75rem); font-weight: 800; line-height: 1.1; letter-spacing: -0.025em; text-wrap: balance; }
+.spread { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 12px 36px; }
+.spread + .spread, .spread + .loose { margin-top: 72px; }
+.page-number { grid-column: 1 / -1; color: var(--quiet); font-size: 1rem; font-weight: 600; }
+.sheet { container-type: inline-size; position: relative; align-self: start; background: var(--sheet); box-shadow: var(--paper-shadow); }
+.sheet canvas { display: block; width: 100%; height: 100%; }
 
-/* Progress and messages */
-.status { margin-top: 24px; }
-.status progress { display: block; width: 100%; height: 6px; margin-bottom: 12px; border: 0; background: #b9cad7; appearance: none; }
-.status progress::-webkit-progress-bar { background: #b9cad7; }
-.status progress::-webkit-progress-value { background: var(--blue); transition: width 0.3s; }
-.status progress::-moz-progress-bar { background: var(--blue); }
-.message.error { color: var(--red); font-weight: 600; }
-.notice { margin-top: 8px; color: var(--quiet); }
+.notes { position: relative; }
+.notes .note { position: absolute; left: 0; right: 0; }
+.note { padding: 4px 10px 10px; font-size: 0.9375rem; }
+.note.active { background: var(--margin); }
+.note > * + * { margin-top: 8px; }
+.note h3 { font: 400 2.125rem/1 var(--hand); }
+.note .quoted { margin-top: 2px; color: var(--quiet); font: 400 0.9375rem/1.5 var(--text); overflow-wrap: anywhere; }
+.note.verified h3 { color: var(--green); }
+.note.inaccurate h3 { color: var(--ochre); }
+.note.false h3 { color: var(--red); }
+.note.checking h3 { color: var(--blue); }
+.note:is(.unverified, .waiting, .skipped) h3 { color: var(--quiet); }
+.note:is(.waiting, .skipped) h3 { font-size: 1.625rem; }
+.correction { color: var(--red); font: 600 1.0625rem/1.5 var(--text); }
+.sources { padding: 0; list-style: none; }
+.sources li { overflow-wrap: anywhere; }
+.sources li + li { margin-top: 4px; }
+.sources span { color: var(--quiet); }
+.loose { max-width: 760px; }
+.loose .note { margin-top: 20px; }
 
-/* Results */
-.report { margin-top: 64px; }
-.report-head { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin-bottom: 24px; }
-.report-head h2 { text-wrap: balance; }
-
-.claims { list-style: none; padding: 16px 0; background: linear-gradient(to right, var(--margin) 176px, var(--sheet) 176px); }
-.claim { display: grid; grid-template-columns: 176px minmax(0, 1fr); }
+/* Downloaded report */
+.printout { max-width: 1040px; margin: 0 auto; padding: 48px 32px; }
+.printout h2 { font-size: 1.75rem; overflow-wrap: anywhere; }
+.claims { margin-top: 32px; padding: 16px 0; list-style: none; background: linear-gradient(to right, var(--margin) 176px, var(--sheet) 176px); }
+.claim { display: grid; grid-template-columns: 176px minmax(0, 1fr); break-inside: avoid; }
 .verdict { padding: 24px 16px 24px 24px; font-weight: 700; line-height: 1.3; }
 .verdict small { display: block; margin-top: 4px; color: var(--quiet); font-size: 0.875rem; font-weight: 400; }
 .verdict.verified { color: var(--green); }
 .verdict.inaccurate { color: var(--ochre); }
 .verdict.false { color: var(--red); }
-.verdict.unverified, .verdict.waiting, .verdict.skipped { color: var(--quiet); }
-.verdict.checking { color: var(--blue); }
-mark.checking { background: var(--desk); box-shadow: 0 0 0 3px var(--desk); padding-bottom: 0; }
-
-.finding { padding: 20px 40px 28px 32px; max-width: 760px; }
+.verdict:is(.unverified, .skipped) { color: var(--quiet); }
+.finding { max-width: 760px; padding: 20px 40px 28px 32px; }
 .finding > * + * { margin-top: 12px; }
 .passage { font: 400 1.1875rem/1.7 var(--text); overflow-wrap: anywhere; }
 .passage .around { color: var(--quiet); }
-.correction { color: var(--red); font: 600 1.0625rem/1.6 var(--text); }
-.sources { padding: 0; list-style: none; font-size: 0.9375rem; }
-.sources li { overflow-wrap: anywhere; }
-.sources li + li { margin-top: 4px; }
-.sources span { color: var(--quiet); }
 
-@media (max-width: 760px) {
-  .page { padding: 32px 16px 64px; }
-  .intro { grid-template-columns: 1fr; gap: 12px; margin-bottom: 28px; }
-  .intro p { padding: 0; font-size: 1.0625rem; }
-  .example { grid-template-columns: 1fr; }
-  .example figcaption { padding: 10px 20px; }
-  .example blockquote { padding: 32px 20px 36px; line-height: 1.95; }
-  .key dl { grid-template-columns: 1fr 1fr; gap: 20px; }
-  .picker, .report-head { flex-direction: column; align-items: flex-start; }
-  .picker { padding: 24px 20px; }
-  .claims { padding: 0; background: var(--sheet); }
-  .claim { grid-template-columns: 1fr; }
-  .verdict { display: flex; justify-content: space-between; padding: 10px 20px; background: var(--margin); }
-  .verdict small { margin: 0; }
-  .finding { padding: 16px 20px 28px; }
+/* The example is checked once on load; real marks draw in as verdicts arrive */
+@media (prefers-reduced-motion: no-preference) {
+  .sample mark { animation: reveal 0.5s ease-out calc(0.6s + var(--n) * 0.75s) backwards; }
+  .jot { animation: appear 0.25s ease-out calc(1s + var(--n) * 0.75s) backwards; }
+  .stroke:is(.verified, .false, .inaccurate, .unverified) { animation: reveal 0.45s ease-out calc(var(--n) * 0.4s) backwards; }
+}
+@keyframes reveal { from { background-size: 0 0.3em; background-repeat: no-repeat; } }
+@keyframes appear { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+@media (max-width: 1000px) {
+  :root { --side: 32px; }
+  .hero { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .lead { padding-bottom: 24px; }
+  .preview { max-width: 620px; }
+  .key dl { grid-template-columns: 1fr 1fr; }
+  .report { padding-top: 32px; padding-bottom: 80px; }
+  .spread { grid-template-columns: minmax(0, 1fr); }
+  .notes { min-height: 0 !important; margin-top: 12px; }
+  .notes .note { position: static; }
+  .notes .note + .note { margin-top: 24px; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; }
+@media (max-width: 640px) {
+  :root { --side: 20px; }
+  .hero { padding-top: 24px; }
+  .sample { padding: 32px 20px 36px; }
+  .row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .key { padding-top: 96px; padding-bottom: 56px; }
+  .key dl { gap: 20px; }
+  [data-view='proof'] .lead { grid-template-columns: minmax(0, 1fr) auto; }
+  [data-view='proof'] .status { grid-column: 1 / -1; grid-row: 2; }
+  [data-view='proof'] .actions { grid-column: 2; }
+  [data-view='proof'] :is(.file span, #check) { display: none; }
+  .report-head { flex-direction: column; gap: 20px; }
+  .claims { padding: 0; background: var(--sheet); }
+  .claim { grid-template-columns: minmax(0, 1fr); }
+  .verdict { padding: 10px 20px; background: var(--margin); }
+  .finding { padding: 16px 20px 28px; }
 }

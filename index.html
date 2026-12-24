@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FactCheck Agent</title>
-<meta name="description" content="Check the factual claims in a PDF against the live web.">
+<meta name="description" content="Upload a PDF and get it back marked up, with its factual claims checked against the live web.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%231d4e9e'/%3E%3Cpath d='M7 17l6 7L26 8' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -13,34 +13,57 @@
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script type="module" src="app.js"></script>
 </head>
-<body>
-<main class="page">
-  <header class="intro">
-    <h1>FactCheck Agent</h1>
-    <p>Give it a PDF. It finds up to 10 factual claims, searches the web for each one, and marks what holds up and what doesn't.</p>
-  </header>
+<body data-view="home">
+<main>
+  <section class="hero">
+    <div class="lead">
+      <p class="brand">FactCheck Agent</p>
+      <h1>Hand over a PDF.<br>Get it back marked&nbsp;up.</h1>
+      <p class="lede">Up to 10 factual claims are checked against the live web, then marked on your own pages with the correction and its sources.</p>
 
-  <figure class="example" id="example">
-    <figcaption>An example of a checked sentence</figcaption>
-    <blockquote>The Eiffel Tower opened in <span class="fix"><mark class="false">1899</mark><ins>1889</ins></span> and <mark class="verified">stands 330 metres tall.</mark></blockquote>
-  </figure>
-
-  <section class="picker" id="picker" aria-label="Choose a PDF">
-    <div>
-      <strong id="fileName">Drop a PDF here</strong>
-      <span id="fileInfo">The text is sent to Groq's AI service for checking, so avoid confidential files.</span>
-    </div>
-    <div class="actions">
-      <div id="choose">
-        <input type="file" id="fileInput" accept=".pdf,application/pdf">
-        <label class="button" id="chooseLabel" for="fileInput">Choose a PDF</label>
+      <div class="picker">
+        <p class="file" id="file" hidden><strong id="fileName"></strong> <span id="fileInfo"></span></p>
+        <div class="actions">
+          <button class="button" id="check" type="button" hidden>Check this PDF</button>
+          <div id="choose">
+            <input type="file" id="fileInput" accept=".pdf,application/pdf">
+            <label class="button" id="chooseLabel" for="fileInput">Choose a PDF</label>
+          </div>
+          <button class="button plain" id="stop" type="button" hidden>Stop</button>
+        </div>
+        <p class="hint">Or drop one anywhere on this page. The text is sent to Groq's AI service, so avoid confidential files.</p>
       </div>
-      <button class="button" id="check" type="button" hidden>Check this PDF</button>
-      <button class="button plain" id="stop" type="button" hidden>Stop</button>
+
+      <div class="status" id="status" hidden>
+        <p class="message" id="message" role="status"></p>
+        <progress id="progress" max="100" value="0" aria-label="Checking progress"></progress>
+      </div>
+    </div>
+
+    <div class="preview" id="preview">
+      <figure class="sample" aria-label="An example of a checked page">
+        <h2>A short guide to Paris</h2>
+        <div class="row">
+          <p>The Eiffel Tower opened in <mark class="false" style="--n:0">1899</mark> and is still the first thing most visitors look for.</p>
+          <p class="jot false" style="--n:0">False. It was 1889.</p>
+        </div>
+        <div class="row">
+          <p>Begin early at the Louvre, <mark class="verified" style="--n:1">the most visited museum in the world</mark>, and leave before the crowds.</p>
+          <p class="jot verified" style="--n:1">Verified</p>
+        </div>
+        <div class="row">
+          <p>Then follow the Seine, which <mark class="inaccurate" style="--n:2">runs about 500 kilometres</mark> from Burgundy to the sea.</p>
+          <p class="jot inaccurate" style="--n:2">Inaccurate. Nearer 777 km.</p>
+        </div>
+        <div class="row">
+          <p>Stop for bread. <mark class="unverified" style="--n:3">Nine in ten Parisians buy a baguette before noon</mark>, or so the bakers say.</p>
+          <p class="jot unverified" style="--n:3">Couldn't verify</p>
+        </div>
+      </figure>
     </div>
   </section>
 
-  <section class="key" id="key">
+  <section class="key">
     <h2>What the marks mean</h2>
     <dl>
       <div><dt><mark class="verified">Verified</mark></dt><dd>Reliable sources support it.</dd></div>
@@ -50,19 +73,17 @@
     </dl>
   </section>
 
-  <section class="status" id="status" hidden>
-    <progress id="progress" max="100" value="0" aria-label="Checking progress"></progress>
-    <p class="message" id="message" role="status"></p>
-    <p class="notice" id="notice"></p>
-  </section>
-
   <section class="report" id="report" hidden>
     <div class="report-head">
-      <h2 id="summary"></h2>
+      <div>
+        <h2 id="summary"></h2>
+        <p class="notice" id="notice"></p>
+      </div>
       <button class="button plain" id="download" type="button" hidden>Download report</button>
     </div>
-    <ol class="claims" id="claims"></ol>
+    <div id="proof"></div>
   </section>
 </main>
+<div class="drop" aria-hidden="true">Drop the PDF to open it</div>
 </body>
 </html>
