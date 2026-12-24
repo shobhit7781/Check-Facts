@@ -1,13 +1,15 @@
 // Measures the fact-checker against claims with known answers.
-//   npm run eval         all claims
-//   npm run eval -- 10   the first 10 (uses less of the Groq quota)
+//   npm run eval            all claims
+//   npm run eval -- 10      the first 10 (uses less of the Groq quota)
+//   npm run eval -- 11-20   numbers 11 to 20
 // Needs GROQ_API_KEY in .env. Makes real, metered requests: up to two per claim.
 import { readFile } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { checkClaim } from '../api/_check.js';
 
 const all = JSON.parse(await readFile(new URL('claims.json', import.meta.url), 'utf8'));
-const cases = all.slice(0, Number(process.argv[2]) || all.length);
+const [from, to] = (process.argv[2] || '').includes('-') ? process.argv[2].split('-').map(Number) : [1, Number(process.argv[2]) || all.length];
+const cases = all.slice(from - 1, to);
 const MEANING = { Verified: 'right', Inaccurate: 'wrong', False: 'wrong', Unverified: 'unknown' };
 
 async function check(claim) {

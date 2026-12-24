@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CHUNK, MAX_CHUNKS, joinItems, locate, passage, pickClaims, sameClaim, splitText } from '../proof.js';
-import { decide, findAnswer, listSources, numbersClash } from '../api/_check.js';
+import { CHUNK, joinItems, locate, passage, pickClaims, readPages, sameClaim, splitText } from '../proof.js';
+import { decide, findAnswer, listSources, matchQuote, numbersClash } from '../api/_check.js';
+import { ApiError, isResting, MODEL, SECOND_MODEL, withFallback } from '../api/_groq.js';
 import { cleanClaims } from '../api/extract.js';
 
 const found = (quote, text) => {
@@ -36,15 +37,26 @@ test('joined text maps back to its items', () => {
   assert.deepEqual(from[text.indexOf('est')], [1, 0]);
 });
 
-test('long text is split without loss and reports where it stopped', () => {
-  const pages = Array.from({ length: 40 }, () => 'A short sentence. '.repeat(110).trim());
-  const { parts, complete, lastPage } = splitText(pages);
-  assert.equal(parts.length, MAX_CHUNKS);
-  assert.ok(parts.every((p) => p.text.length <= CHUNK));
-  assert.ok(pages.join('\n').startsWith(parts.map((p) => p.text).join('')));
-  assert.equal(complete, false);
-  assert.ok(lastPage > 20 && lastPage < 30);
-  assert.equal(splitText(['Short.']).complete, true);
+test('text is split without loss', () => {
+  const pages = Array.from({ length: 12 }, () => 'A short sentence. '.repeat(110).trim());
+  const parts = splitText(pages);
+  assert.ok(parts.length > 1 && parts.every((p) => p.text.length <= CHUNK));
+  assert.equal(parts.map((p) => p.text).join(''), pages.join('\n'));
+  assert.equal(splitText(['Short.']).length, 1);
+});
+
+test('documents over the size limit are turned away without reading them all', async () => {
+  let read = 0;
+  const pdf = (count, text) => ({
+    numPages: count,
+    getPage: async () => ({ getTextContent: async () => { read += 1; return { items: [{ str: text }] }; } }),
+  });
+  const page = 'word '.repeat(1000);
+  assert.equal((await readPages(pdf(3, page))).tooLong, false);
+  read = 0;
+  assert.equal((await readPages(pdf(50, page))).tooLong, true);
+  assert.equal(read, 4);
+  assert.equal((await readPages(pdf(1, '字'.repeat(24_001)))).tooLong, true);
 });
 
 test('passage trims cleanly', () => {
@@ -127,4 +139,41 @@ test('claims quoting figures that are not in the text are dropped', () => {
     null,
   ], 'We sold 1,200 units.');
   assert.deepEqual(kept.map((c) => c.quote), ['sold 1,200 units']);
+});
+
+test('a quote counts only if it is on the page it cites', () => {
+  const trace = [
+    { output: 'L0: URL: https://a.org/x\nL1: The wall fell on 9 November\nL2: 【3†1989】\\[1\\], late in the day.' },
+    { output: 'L0: \nL1: URL:\nL2: https://b.org/y\nL3: Apple’s iPhone™ will go on sale this Friday, June 29, at all of its stores.' },
+  ];
+  const match = (url, quote) => listSources([{ url, quote, stance: 'supports' }], trace)[0].match;
+  assert.equal(match('https://a.org/x', 'fell on 9 November 1989, late'), 'exact');
+  assert.equal(match('https://a.org/x', 'The wall fell ... late in the day'), 'exact');
+  assert.equal(match('https://b.org/y', 'iPhone will go on sale this Friday, June 29'), 'exact');
+  assert.equal(match('https://b.org/y', 'iPhone will go on sale this Friday, June 29, at stores.'), 'near');
+  assert.equal(match('https://b.org/y', 'iPhone will go on sale this Friday, June 30, at stores.'), false);
+  assert.equal(match('https://b.org/y', 'fell on 9 November 1989, late'), false);
+  assert.equal(match('https://c.org/never-opened', 'fell on 9 November 1989, late'), false);
+  assert.equal(matchQuote('all 1989', 'ball 1989'), false);
+
+  const [fake] = listSources([{ url: 'https://c.org/', quote: 'The wall fell in 1989.', stance: 'supports' }], trace);
+  const ruled = decide({ verdict: 'Verified' }, null, [fake]);
+  assert.equal(ruled.verdict, 'Unverified');
+  assert.equal(ruled.sources[0].quote, '');
+});
+
+test('a malformed answer or an exhausted allowance moves to the second model', async () => {
+  const asked = [];
+  const answer = await withFallback(async (model) => {
+    asked.push(model);
+    if (model === MODEL) throw new ApiError(502, 'bad', { garbled: true });
+    return 'ok';
+  });
+  assert.equal(answer, 'ok');
+  assert.deepEqual(asked, [MODEL, SECOND_MODEL]);
+  await assert.rejects(withFallback(async () => { throw new ApiError(503, 'key', { fatal: true }); }), /key/);
+  await withFallback(async (model) => {
+    if (model === MODEL) throw new ApiError(429, 'daily', { retryAfter: 600 });
+  });
+  assert.ok(isResting(MODEL) && !isResting(SECOND_MODEL));
 });

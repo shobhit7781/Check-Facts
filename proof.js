@@ -1,7 +1,8 @@
 // Reading a PDF, finding claims in it, and working out where they sit on the page.
 
 export const CHUNK = 12_000;  // characters per request; keep in step with api/extract.js
-export const MAX_CHUNKS = 4;  // long documents are read up to CHUNK * MAX_CHUNKS characters
+export const MAX_WORDS = 3_000;
+export const MAX_CHARACTERS = 24_000; // also covers languages written without spaces
 
 export async function openPdf(file) {
   const { pdfjsLib } = window;
@@ -38,17 +39,21 @@ export function joinItems(items) {
   return { text, from, items };
 }
 
-// Reads pages until there is as much text as will be checked.
-export async function readPages(pdf, signal) {
+export const countWords = (text) => (text.match(/\S+/g) || []).length;
+
+// Reads the document's text, stopping as soon as it is over the size limit.
+export async function readPages(pdf) {
   const pages = [];
-  let length = 0;
-  for (let i = 1; i <= pdf.numPages && length <= CHUNK * MAX_CHUNKS; i++) {
-    signal.throwIfAborted();
+  let words = 0;
+  let characters = 0;
+  for (let i = 1; i <= pdf.numPages; i++) {
     const page = joinItems((await (await pdf.getPage(i)).getTextContent()).items);
     pages.push(page);
-    length += page.text.length + 1;
+    words += countWords(page.text);
+    characters += page.text.length + 1;
+    if (words > MAX_WORDS || characters > MAX_CHARACTERS) return { pages, words, tooLong: true };
   }
-  return pages;
+  return { pages, words, tooLong: false };
 }
 
 // Splits the pages into parts of at most CHUNK characters, at sentence ends
@@ -58,7 +63,7 @@ export function splitText(texts) {
   const pageAt = (pos) => text.slice(0, pos).split('\n').length - 1;
   const parts = [];
   let at = 0;
-  while (at < text.length && parts.length < MAX_CHUNKS) {
+  while (at < text.length) {
     let end = Math.min(at + CHUNK, text.length);
     if (end < text.length) {
       const stop = text.lastIndexOf('. ', end - 1);
@@ -67,7 +72,7 @@ export function splitText(texts) {
     parts.push({ text: text.slice(at, end), page: pageAt(at) });
     at = end;
   }
-  return { parts: parts.filter((p) => p.text.trim()), complete: at >= text.length, lastPage: pageAt(at) + 1 };
+  return parts.filter((p) => p.text.trim());
 }
 
 // A short description of the document, so claims can be read in its context.

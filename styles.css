@@ -30,8 +30,7 @@ body { margin: 0; background: var(--desk); color: var(--ink); font: 400 1rem/1.5
 h1, h2, h3, p, ol, ul, dl, dd, figure { margin: 0; }
 a { color: var(--blue); text-underline-offset: 3px; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
-.quiet, .notice { color: var(--quiet); }
-.notice { margin-top: 8px; }
+.quiet { color: var(--quiet); }
 
 .button {
   display: inline-block;

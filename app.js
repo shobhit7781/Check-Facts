@@ -1,6 +1,6 @@
-import { boxes, describe, locate, openPdf, passage, pickClaims, readPages, renderPage, splitText } from './proof.js';
+import { boxes, describe, locate, MAX_WORDS, openPdf, passage, pickClaims, readPages, renderPage, splitText } from './proof.js';
 
-const MAX_CLAIMS = 10;
+const MAX_CLAIMS = 5; // each costs roughly 9,000 to 15,000 of Groq's daily tokens
 const MAX_WAIT = 90; // seconds; a longer limit means the daily quota is gone
 
 const LABELS = {
@@ -18,6 +18,7 @@ const PENDING = ['Waiting', 'Checking', 'Skipped'];
 const $ = (id) => document.getElementById(id);
 let file = null;
 let pdf = null;    // promise for the chosen document
+let pages = [];    // its text, once read
 let run = null;    // AbortController while a check is in progress
 let claims = [];   // [{ claim, page, start, end, passage, verdict, ... }]
 let relayout = () => {};
@@ -42,7 +43,8 @@ async function setFile(next) {
   $('chooseLabel').textContent = 'Choose another';
   $('chooseLabel').classList.add('plain');
   $('check').textContent = 'Check this PDF';
-  $('file').hidden = $('check').hidden = false;
+  $('file').hidden = false;
+  $('check').hidden = true; // until the document is known to be checkable
   $('status').hidden = $('report').hidden = true;
   setView('file');
 
@@ -51,15 +53,28 @@ async function setFile(next) {
   const opening = openPdf(file);
   pdf = opening;
   try {
-    const page = await (await opening).getPage(1);
+    const doc = await opening;
+    const page = await doc.getPage(1);
     const canvas = await renderPage(page, 600);
     if (opening !== pdf) return;
     canvas.setAttribute('role', 'img');
     canvas.setAttribute('aria-label', `First page of ${file.name}`);
     $('preview').replaceChildren(canvas);
+
+    // Size is checked here, before anything is sent, to protect the daily quota.
+    const read = await readPages(doc);
+    if (opening !== pdf) return;
+    if (read.tooLong) {
+      throw new Error(`This PDF is too long. The limit is ${MAX_WORDS.toLocaleString()} words, so split it or choose a shorter one.`);
+    }
+    if (read.pages.map((p) => p.text).join('').length < 40) {
+      throw new Error('This PDF has no readable text. It is probably a scan, so run it through OCR first.');
+    }
+    pages = read.pages;
+    $('fileInfo').textContent += `, ${read.words.toLocaleString()} words`;
+    $('check').hidden = false;
   } catch (err) {
     if (opening !== pdf) return;
-    $('check').hidden = true;
     showMessage(err.message, true);
   }
 }
@@ -108,9 +123,11 @@ async function post(path, body, signal) {
     const data = await res.json().catch(() => null);
     if (res.ok && data) return data;
 
+    if (data?.fatal) throw fatal(data.error);
     if (res.status === 429) {
       const wait = data?.retryAfter || 20;
-      if (wait > MAX_WAIT || attempt === 5) throw fatal('The AI service has reached its usage limit. Try again later.');
+      if (wait > MAX_WAIT) throw fatal('The free AI allowance for today is used up. Try again in a few hours.');
+      if (attempt === 10) throw fatal('The AI service is busy with other checks. Try again in a few minutes.');
       const resume = $('message').textContent;
       for (let s = wait; s > 0; s--) {
         showMessage(`Waiting ${s}s for the AI service's rate limit to clear`);
@@ -119,7 +136,6 @@ async function post(path, body, signal) {
       showMessage(resume);
       continue;
     }
-    if (data?.fatal) throw fatal(data.error);
     // One more try after a passing fault, so it doesn't cost a claim its verdict.
     if (res.status >= 500 && attempt === 1) {
       await pause(2, signal);
@@ -179,7 +195,7 @@ function details(c) {
 // ── The marked-up pages ────────────────────────────────────────────────────
 
 // Lays out one sheet per page that has claims, with a note beside each mark.
-async function buildProof(doc, pages) {
+async function buildProof(doc) {
   const proof = $('proof');
   const spreads = [];
   const placed = claims.filter((c) => c.passage);
@@ -286,27 +302,18 @@ async function check() {
   claims = [];
   relayout = () => {};
   $('proof').replaceChildren();
-  $('notice').textContent = '';
   for (const id of ['report', 'download', 'check', 'choose']) $(id).hidden = true;
   $('stop').hidden = false;
   $('progress').value = 2;
-  showMessage('Reading the PDF');
+  showMessage('Finding claims');
 
   const update = (c, state) => { Object.assign(c, state); paint(c); summarise(); };
   let closing = 'Finished';
   let failed = false;
   try {
     const doc = await pdf;
-    const pages = await readPages(doc, signal);
     const texts = pages.map((p) => p.text);
-    if (texts.join('').trim().length < 40) {
-      throw new Error('This PDF has no readable text. It is probably a scan, so run it through OCR first.');
-    }
-    const { parts, complete, lastPage } = splitText(texts);
-    if (!complete) {
-      $('notice').textContent = `This is a long document. Only the text up to page ${lastPage} of ${doc.numPages} was read.`;
-    }
-
+    const parts = splitText(texts);
     const about = await describe(doc, texts);
     const found = await findClaims(parts, about, signal);
     if (!found.length) throw new Error('No checkable claims were found in this PDF.');
@@ -322,7 +329,7 @@ async function check() {
     $('report').hidden = false;
     scrollTo(0, 0);
     summarise();
-    await buildProof(doc, pages);
+    await buildProof(doc);
 
     for (const [i, c] of claims.entries()) {
       showMessage(`Checking claim ${i + 1} of ${claims.length}`);
@@ -385,7 +392,6 @@ $('download').addEventListener('click', async () => {
 
   const main = el('main', 'printout', el('h2', '', file.name), el('p', '', $('summary').textContent),
     el('p', 'quiet', `Checked on ${new Date().toLocaleDateString(undefined, { dateStyle: 'long' })}. Verdicts are made by AI and can be wrong.`));
-  if ($('notice').textContent) main.append(el('p', 'quiet', $('notice').textContent));
   main.append(el('ol', 'claims', ...claims.map(reportItem)));
   doc.body.append(main);
 

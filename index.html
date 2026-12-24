@@ -19,7 +19,7 @@
     <div class="lead">
       <p class="brand">FactCheck Agent</p>
       <h1>Hand over a PDF.<br>Get it back marked&nbsp;up.</h1>
-      <p class="lede">Up to 10 factual claims are checked against the live web, then marked on your own pages with the correction and its sources.</p>
+      <p class="lede">The 5 most important claims are checked against the live web, then marked on your own pages with the correction and its sources.</p>
 
       <div class="picker">
         <p class="file" id="file" hidden><strong id="fileName"></strong> <span id="fileInfo"></span></p>
@@ -31,7 +31,7 @@
           </div>
           <button class="button plain" id="stop" type="button" hidden>Stop</button>
         </div>
-        <p class="hint">Or drop one anywhere on this page. The text is sent to Groq's AI service, so avoid confidential files.</p>
+        <p class="hint">Or drop one anywhere on this page. Up to 3,000 words. The text is sent to Groq's AI service, so avoid confidential files.</p>
       </div>
 
       <div class="status" id="status" hidden>
@@ -77,7 +77,6 @@
     <div class="report-head">
       <div>
         <h2 id="summary"></h2>
-        <p class="notice" id="notice"></p>
       </div>
       <button class="button plain" id="download" type="button" hidden>Download report</button>
     </div>

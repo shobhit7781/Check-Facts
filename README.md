@@ -12,7 +12,7 @@ Reports, presentations and AI-written content often carry outdated statistics, w
 
 ## What it does
 
-- Finds up to 10 checkable claims in a PDF, most important first
+- Finds the 5 most important checkable claims in a PDF
 - Searches the web for evidence for and against each one
 - Draws a mark over each claim on the PDF page, with a note beside it
 - Shows the correct fact, the sources and the sentence each verdict relies on
@@ -36,7 +36,7 @@ A failed check is never reported as False.
 2. **Find claims.** GPT-OSS 120B picks out claims that can be checked publicly and rates how much each one matters. Near-duplicates are dropped, and so are quotes with figures that aren't in the text.
 3. **Research.** GPT-OSS 120B searches the web and collects quoted evidence. It also sees the text around the claim and the document's details, so a figure can be judged for the year it refers to.
 4. **Judge.** GPT-OSS 20B rules on that evidence alone, without searching and without seeing the first verdict.
-5. **Decide.** Plain code compares the two. A verdict needs a quote that backs it and agreement between both models that the claim is right or wrong. "Verified" also needs matching figures. Anything else becomes "Couldn't verify".
+5. **Decide.** Plain code compares the two. A verdict needs a quote that backs it and agreement between both models that the claim is right or wrong. "Verified" also needs matching figures. Quotes that aren't on the pages the model opened are ignored. Anything else becomes "Couldn't verify".
 
 If the judge is unavailable, the first verdict is shown with a note that it wasn't double-checked. Sources that don't appear in the search record are labelled, because AI models can invent links.
 
@@ -66,7 +66,7 @@ test/
   algorithm.test.js
 ```
 
-The model names are set in `api/_groq.js` (extraction and research) and `api/_check.js` (judge).
+The model names are set in `api/_groq.js`.
 
 ## Run it locally
 
@@ -106,10 +106,22 @@ npm run eval -- 10      # runs only the first 10
 2. Add `GROQ_API_KEY` under **Settings → Environment Variables**.
 3. Deploy. After changing the key, redeploy for it to take effect.
 
+## Staying within Groq's free plan
+
+Groq's free plan gives each model 200,000 tokens a day, shared by everyone using the site. Checking a claim takes roughly 9,000 to 15,000 of them, so these limits apply:
+
+| Limit | Value | Set in |
+| --- | --- | --- |
+| Words per PDF | 3,000 | `MAX_WORDS` in `proof.js` |
+| Claims per PDF | 5 | `MAX_CLAIMS` in `app.js` |
+| Requests per visitor per day | 24, about 3 PDFs | `MAX_PER_DAY` in `api/_groq.js` |
+
+When the main model's allowance runs out, the second model takes over. The visitor limit is kept in memory, so it is approximate; a strict one would need a shared store such as Upstash.
+
 ## Limitations
 
 - Verdicts are made by AI and can be wrong. Read the sources before relying on one.
-- Only the first 48,000 characters are read. The app says so when it stops early.
+- A PDF can have up to 3,000 words. Longer ones are refused before anything is sent.
 - Scanned PDFs have no text, so they need OCR first.
 - Private facts, such as a company's internal results, usually can't be verified.
 - Document text is sent to Groq, so avoid confidential files.
