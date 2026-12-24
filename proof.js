@@ -70,6 +70,40 @@ export function splitText(texts) {
   return { parts: parts.filter((p) => p.text.trim()), complete: at >= text.length, lastPage: pageAt(at) + 1 };
 }
 
+// A short description of the document, so claims can be read in its context.
+export async function describe(pdf, texts) {
+  const { info = {} } = await pdf.getMetadata().catch(() => ({}));
+  const created = /^D:(\d{4})(\d{2})?/.exec(info.CreationDate || '');
+  return [
+    info.Title && `Title: ${String(info.Title).slice(0, 150)}`,
+    created && `File created: ${created.slice(1).filter(Boolean).join('-')}`,
+    `Opening: ${texts.join(' ').trim().slice(0, 500)}`,
+  ].filter(Boolean).join('\n');
+}
+
+// Chooses which claims to check from the lists found in each part: the most
+// important first, taking turns between parts on a tie, without near-repeats.
+export function pickClaims(lists, max) {
+  const all = lists.flatMap((list, part) => list.map((c, rank) => ({ ...c, part, rank })));
+  all.sort((a, b) => b.importance - a.importance || a.rank - b.rank || a.part - b.part);
+  const picked = [];
+  for (const c of all) {
+    if (picked.length === max) break;
+    if (!picked.some((p) => sameClaim(p.claim, c.claim))) picked.push(c);
+  }
+  return picked;
+}
+
+// The same figures, and mostly the same words.
+export function sameClaim(a, b) {
+  const words = (s) => new Set(s.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []);
+  const figures = (s) => (s.match(/\d+(?:[.,]\d+)*/g) || []).sort().join(' ');
+  if (figures(a) !== figures(b)) return false;
+  const [x, y] = [words(a), words(b)];
+  const shared = [...x].filter((w) => y.has(w)).length;
+  return shared / (x.size + y.size - shared) >= 0.7;
+}
+
 // Letters and digits only, lower case, ligatures expanded. Quotes come back
 // from the AI with different punctuation, spacing or line-break hyphens.
 function fold(text) {

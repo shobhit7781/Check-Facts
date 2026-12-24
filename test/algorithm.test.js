@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CHUNK, MAX_CHUNKS, joinItems, locate, passage, splitText } from '../proof.js';
-import { findAnswer, listSources } from '../api/verify.js';
+import { CHUNK, MAX_CHUNKS, joinItems, locate, passage, pickClaims, sameClaim, splitText } from '../proof.js';
+import { decide, findAnswer, listSources, numbersClash } from '../api/_check.js';
+import { cleanClaims } from '../api/extract.js';
 
 const found = (quote, text) => {
   const at = locate(quote, [text]);
@@ -70,4 +71,60 @@ test('only pages in the search record count as confirmed', () => {
   assert.ok(!confirmed('https://a.org/', [{ url: 'https://a.org/wiki/Paris' }]));
   assert.ok(!confirmed('https://a.org/x', undefined));
   assert.deepEqual(listSources([{ url: 'javascript:alert(1)' }, { url: 'nope' }, null], []), []);
+});
+
+const source = (stance, url = 'https://a.org/x', quote = 'It is so.') => ({ url, title: 'A', quote, stance, confirmed: true });
+const ruling = (verdict, extra) => ({ verdict, kind: 'none', claimed: null, found: null, ...extra });
+const both = [source('supports'), source('supports', 'https://b.org/y')];
+const against = [source('contradicts'), source('contradicts', 'https://b.org/y')];
+
+test('a verdict stands only when evidence and both checks agree', () => {
+  const agreed = decide({ verdict: 'Verified', explanation: 'Yes.' }, ruling('Verified'), both);
+  assert.equal(agreed.verdict, 'Verified');
+  assert.equal(agreed.caveat, '');
+  assert.equal(decide({ verdict: 'False', correct_fact: 'B.' }, ruling('False'), against).correctFact, 'B.');
+  assert.equal(decide({ verdict: 'False' }, ruling('Verified'), against).verdict, 'Unverified');
+  assert.equal(decide({ verdict: 'Verified' }, ruling('Inaccurate'), both).verdict, 'Unverified');
+  assert.equal(decide({ verdict: 'False' }, ruling('Unverified'), against).verdict, 'Unverified');
+  assert.equal(decide({ verdict: 'False' }, ruling('Inaccurate'), against).verdict, 'Inaccurate');
+});
+
+test('no evidence, no verdict', () => {
+  assert.equal(decide({ verdict: 'False' }, null, []).verdict, 'Unverified');
+  assert.equal(decide({ verdict: 'False' }, ruling('False'), [source('contradicts', undefined, '')]).verdict, 'Unverified');
+  assert.equal(decide({ verdict: 'False' }, ruling('False'), both).verdict, 'Unverified');
+  assert.equal(decide({ verdict: 'Verified' }, ruling('Verified'), against).verdict, 'Unverified');
+});
+
+test('weak spots are disclosed', () => {
+  assert.match(decide({ verdict: 'Verified' }, null, both).caveat, /wasn't double-checked/);
+  assert.match(decide({ verdict: 'Verified' }, ruling('Verified'), [both[0]]).caveat, /one website/);
+});
+
+test('figures that do not match cannot be verified', () => {
+  assert.ok(numbersClash({ kind: 'year', claimed: 1991, found: 1989 }));
+  assert.ok(numbersClash({ kind: 'quantity', claimed: 900000, found: 470000 }));
+  assert.ok(!numbersClash({ kind: 'quantity', claimed: 8700000, found: 8697000 }));
+  assert.ok(!numbersClash({ kind: 'quantity', claimed: 5, found: null }));
+  const year = ruling('Verified', { kind: 'year', claimed: 1991, found: 1989 });
+  assert.equal(decide({ verdict: 'Verified' }, year, both).verdict, 'Unverified');
+});
+
+test('important claims come first and near-repeats are dropped', () => {
+  const c = (claim, importance) => ({ claim, importance });
+  const picked = pickClaims([
+    [c('Minor detail about 1 thing', 1), c('Revenue rose 14% in 2023', 5)],
+    [c('Revenue rose by 14% in 2023', 5), c('The firm has 300 staff', 4)],
+  ], 3);
+  assert.deepEqual(picked.map((p) => p.claim), ['Revenue rose by 14% in 2023', 'The firm has 300 staff', 'Minor detail about 1 thing']);
+  assert.ok(!sameClaim('Revenue rose 14% in 2023', 'Revenue rose 15% in 2023'));
+});
+
+test('claims quoting figures that are not in the text are dropped', () => {
+  const kept = cleanClaims([
+    { quote: 'sold 1,200 units', claim: 'A sold 1,200 units.', importance: 3 },
+    { quote: 'sold 9,999 units', claim: 'A sold 9,999 units.', importance: 5 },
+    null,
+  ], 'We sold 1,200 units.');
+  assert.deepEqual(kept.map((c) => c.quote), ['sold 1,200 units']);
 });

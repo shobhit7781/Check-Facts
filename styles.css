@@ -182,8 +182,9 @@ progress::-moz-progress-bar { background: #fff; }
 .correction { color: var(--red); font: 600 1.0625rem/1.5 var(--text); }
 .sources { padding: 0; list-style: none; }
 .sources li { overflow-wrap: anywhere; }
-.sources li + li { margin-top: 4px; }
+.sources li + li { margin-top: 10px; }
 .sources span { color: var(--quiet); }
+.sources q { display: block; margin-top: 2px; color: var(--quiet); font: 400 0.875rem/1.5 var(--text); }
 .loose { max-width: 760px; }
 .loose .note { margin-top: 20px; }
 

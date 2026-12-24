@@ -1,4 +1,4 @@
-import { boxes, locate, openPdf, passage, readPages, renderPage, splitText } from './proof.js';
+import { boxes, describe, locate, openPdf, passage, pickClaims, readPages, renderPage, splitText } from './proof.js';
 
 const MAX_CLAIMS = 10;
 const MAX_WAIT = 90; // seconds; a longer limit means the daily quota is gone
@@ -129,28 +129,22 @@ async function post(path, body, signal) {
   }
 }
 
-async function findClaims(parts, signal) {
+async function findClaims(parts, about, signal) {
   const lists = [];
   for (const [i, { text }] of parts.entries()) {
     showMessage(parts.length > 1 ? `Finding claims, part ${i + 1} of ${parts.length}` : 'Finding claims');
     $('progress').value = 5 + (i / parts.length) * 20;
-    lists.push((await post('/api/extract', { text }, signal)).claims);
+    lists.push((await post('/api/extract', { text, about }, signal)).claims);
   }
-  // Take turns between parts so the first pages don't use up every slot.
-  const picked = [];
-  const seen = new Set();
-  for (let rank = 0; rank < MAX_CLAIMS; rank++) {
-    lists.forEach((list, part) => {
-      const c = list[rank];
-      if (!c || picked.length === MAX_CLAIMS || seen.has(c.claim.toLowerCase())) return;
-      seen.add(c.claim.toLowerCase());
-      picked.push({ ...c, firstPage: parts[part].page });
-    });
-  }
-  return picked;
+  return pickClaims(lists, MAX_CLAIMS).map((c) => ({ ...c, firstPage: parts[c.part].page }));
 }
 
 // ── Notes ──────────────────────────────────────────────────────────────────
+
+// The text around a claim, so it is judged for what the document meant.
+function surroundings(c) {
+  return c.passage ? `${c.passage.before}${c.passage.quote}${c.passage.after}`.slice(0, 1000) : '';
+}
 
 // Everything from the PDF or the AI goes in as text, never as HTML.
 function el(tag, className, ...children) {
@@ -173,11 +167,12 @@ function details(c) {
       const host = new URL(s.url).host.replace(/^www\./, '');
       const note = [s.title.includes(host) ? '' : host, s.confirmed ? '' : 'cited by the AI, not confirmed in its search record']
         .filter(Boolean).join(', ');
-      return el('li', '', link, note ? el('span', '', ` (${note})`) : '');
+      const item = el('li', '', link, note ? el('span', '', ` (${note})`) : '');
+      if (s.quote) item.append(el('q', '', s.quote));
+      return item;
     })));
-  } else if (['Verified', 'Inaccurate', 'False'].includes(c.verdict)) {
-    nodes.push(el('p', 'quiet', 'No sources were given for this verdict. Check it yourself before relying on it.'));
   }
+  if (c.caveat) nodes.push(el('p', 'quiet', c.caveat));
   return nodes;
 }
 
@@ -312,7 +307,8 @@ async function check() {
       $('notice').textContent = `This is a long document. Only the text up to page ${lastPage} of ${doc.numPages} was read.`;
     }
 
-    const found = await findClaims(parts, signal);
+    const about = await describe(doc, texts);
+    const found = await findClaims(parts, about, signal);
     if (!found.length) throw new Error('No checkable claims were found in this PDF.');
     const listed = found.map(({ claim, quote, firstPage }) => {
       const at = locate(quote, texts, firstPage);
@@ -334,7 +330,7 @@ async function check() {
       update(c, { verdict: 'Checking' });
       let answer;
       try {
-        answer = await post('/api/verify', { claim: c.claim }, signal);
+        answer = await post('/api/verify', { claim: c.claim, context: surroundings(c), about }, signal);
       } catch (err) {
         if (signal.aborted || err.fatal) throw err;
         // A failed check says nothing about the claim, so never call it false.

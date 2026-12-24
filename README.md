@@ -1,253 +1,126 @@
 # FactCheck Agent
 
-A web application that automatically verifies factual claims found inside PDF documents.
+Upload a PDF and get it back marked up. FactCheck Agent finds the factual claims in a document, checks each one against the live web, and marks the result on your own pages, with the correction and its sources in the margin.
 
-Upload a PDF, and the system will:
+**Live app:** https://check-facts.vercel.app/
 
-* Extract important factual claims
-* Search the live web for supporting evidence
-* Verify whether each claim is accurate
-* Flag misleading or outdated information
-* Provide corrected facts when available
+Built as part of a Product Management Trainee assessment on AI-powered fact verification.
 
-This project was built as part of a Product Management Trainee assessment focused on AI-powered fact verification.
+## Why
 
-## Live Demo
+Reports, presentations and AI-written content often carry outdated statistics, wrong dates and invented figures. Checking every statement by hand is slow. FactCheck Agent does the first pass and shows its evidence, so a person can review the result quickly.
 
-🌐 https://check-facts.vercel.app/
+## What it does
 
-## GitHub Repository
+- Finds up to 10 checkable claims in a PDF, most important first
+- Searches the web for evidence for and against each one
+- Draws a mark over each claim on the PDF page, with a note beside it
+- Shows the correct fact, the sources and the sentence each verdict relies on
+- Updates claim by claim as it works, and can be stopped at any time
+- Downloads the results as a single HTML report
 
-📂 https://github.com/shobhit7781/Check-Facts
+### Verdicts
 
-## Problem Statement
+| Verdict | Meaning | Mark |
+| --- | --- | --- |
+| Verified | Reliable sources support it | Green underline |
+| Inaccurate | Partly right, but a figure or detail is wrong or out of date | Ochre wavy line |
+| False | Reliable sources contradict it | Red strike |
+| Couldn't verify | Not enough evidence, conflicting checks, or the check failed | Grey dashes |
 
-Marketing reports, research documents, business presentations, and AI-generated content often contain:
+A failed check is never reported as False.
 
-* Outdated statistics
-* Incorrect percentages
-* Wrong dates
-* Hallucinated AI outputs
-* Misleading factual claims
+## How it works
 
-Manually checking every statement is time-consuming.
+1. **Read.** PDF.js extracts the text in the browser. The PDF file itself is not uploaded, only its text.
+2. **Find claims.** GPT-OSS 120B picks out claims that can be checked publicly and rates how much each one matters. Near-duplicates are dropped, and so are quotes with figures that aren't in the text.
+3. **Research.** GPT-OSS 120B searches the web and collects quoted evidence. It also sees the text around the claim and the document's details, so a figure can be judged for the year it refers to.
+4. **Judge.** GPT-OSS 20B rules on that evidence alone, without searching and without seeing the first verdict.
+5. **Decide.** Plain code compares the two. A verdict needs a quote that backs it and agreement between both models that the claim is right or wrong. "Verified" also needs matching figures. Anything else becomes "Couldn't verify".
 
-FactCheck Agent acts as a verification layer that automatically checks claims against current information available on the web.
+If the judge is unavailable, the first verdict is shown with a note that it wasn't double-checked. Sources that don't appear in the search record are labelled, because AI models can invent links.
 
-## Features
+## Technology
 
-### PDF Upload
+- HTML, CSS and JavaScript, with no framework or build step
+- [PDF.js](https://mozilla.github.io/pdf.js/) to read and draw PDFs
+- [Groq](https://groq.com/) for `openai/gpt-oss-120b`, `openai/gpt-oss-20b` and browser search
+- Vercel for hosting and serverless functions
 
-Upload any PDF document through a simple web interface.
-
-### Automatic Claim Extraction
-
-The system identifies verifiable claims such as:
-
-* Statistics
-* Percentages
-* Financial figures
-* Dates
-* Technical facts
-* Company-related information
-
-### Live Fact Verification
-
-Each extracted claim is verified using real-time web search.
-
-### Smart Classification
-
-#### ✅ Verified
-
-The claim matches reliable current information.
-
-#### ⚠️ Inaccurate
-
-The claim is partially correct but contains outdated or incorrect values.
-
-#### ❌ False
-
-Reliable sources contradict the claim.
-
-#### ❔ Couldn't verify
-
-Not enough evidence was found, or the check itself failed. This is never counted as False.
-
-### Correct Fact Suggestions
-
-When a claim is inaccurate or false, the system attempts to provide the latest verified information.
-
-### Interactive Results Dashboard
-
-Users receive:
-
-* Every claim listed as soon as it is found, then marked as each check finishes
-* The PDF's own pages, with each claim marked where it appears and a note beside it
-* Verdict, explanation and corrected fact
-* Links to sources, with a label on any that could not be confirmed in the search record
-* A downloadable HTML report
-
-## How It Works
-
-### Step 1: Upload PDF
-
-The user uploads a PDF document.
-
-### Step 2: Extract Text
-
-PDF.js extracts text directly in the browser.
-
-### Step 3: Identify Claims
-
-GPT-OSS 120B (on Groq) identifies important factual claims from the document.
-
-### Step 4: Verify Claims
-
-GPT-OSS 120B checks each claim using Groq's built-in browser search. If the search fails, the claim is marked "Couldn't verify" rather than answered from memory.
-
-### Step 5: Generate Report
-
-The application returns a structured report containing:
-
-* Verified claims
-* Inaccurate claims
-* False claims
-* Claims that couldn't be verified
-* Correct facts and sources
-
-## Technology Stack
-
-### Frontend
-
-* HTML
-* CSS
-* Vanilla JavaScript
-* PDF.js
-
-### AI Models
-
-* `openai/gpt-oss-120b` on Groq, for claim extraction and verification
-* Groq browser search
-
-The model name is set once, in `api/_groq.js`.
-
-### Deployment
-
-* Vercel
-
-## Project Structure
+## Project structure
 
 ```text
-Check-Facts/
-│
-├── index.html
-├── styles.css
-├── app.js            the page: file choice, checking, results
-├── proof.js          reads the PDF and finds claims on its pages
-├── api/
-│   ├── _groq.js      shared Groq client, limits and error handling
-│   ├── extract.js    finds claims in text
-│   └── verify.js     checks one claim with web search
-├── test/             run with `npm test`
-├── package.json
-└── README.md
+index.html          the page
+styles.css
+app.js              choosing a file, running checks, showing results
+proof.js            reads the PDF and finds claims on its pages
+api/
+  extract.js        POST /api/extract: finds claims in text
+  verify.js         POST /api/verify: checks one claim
+  _check.js         the fact-checking method
+  _groq.js          Groq client, request limits and error handling
+eval/
+  claims.json       30 claims with known answers
+  run.js            measures accuracy against them
+test/
+  algorithm.test.js
 ```
 
-## Running Locally
+The model names are set in `api/_groq.js` (extraction and research) and `api/_check.js` (judge).
 
-### Clone Repository
+## Run it locally
+
+You need Node.js 20 or later and a [Groq API key](https://console.groq.com/keys).
 
 ```bash
 git clone https://github.com/shobhit7781/Check-Facts.git
 cd Check-Facts
-```
-
-### Install Vercel CLI
-
-```bash
 npm install -g vercel
 ```
 
-### Add Environment Variable
-
-Create a `.env` file:
+Create a file called `.env`. Git ignores it, so the key stays off GitHub.
 
 ```env
 GROQ_API_KEY=your_groq_api_key
 ```
 
-### Start Development Server
+Then start the app and open http://localhost:3000:
 
 ```bash
 vercel dev
 ```
 
-Open:
+## Tests
 
-```text
-http://localhost:3000
+```bash
+npm test                # checks the logic, with no network or key needed
+npm run eval            # runs all 30 known claims through Groq
+npm run eval -- 10      # runs only the first 10
 ```
 
-## Deployment
+`npm run eval` reports the percentage correct, how many true claims were called wrong, and how many wrong claims were called verified. It needs the key in `.env` and uses your Groq quota.
 
-The application is deployed on Vercel.
+## Deploy
 
-### Deployment Steps
+1. Import the GitHub repository into Vercel.
+2. Add `GROQ_API_KEY` under **Settings → Environment Variables**.
+3. Deploy. After changing the key, redeploy for it to take effect.
 
-1. Push project to GitHub.
-2. Import repository into Vercel.
-3. Add `GROQ_API_KEY` as an Environment Variable.
-4. Deploy.
+## Limitations
 
-The application will be available through a public URL.
+- Verdicts are made by AI and can be wrong. Read the sources before relying on one.
+- Only the first 48,000 characters are read. The app says so when it stops early.
+- Scanned PDFs have no text, so they need OCR first.
+- Private facts, such as a company's internal results, usually can't be verified.
+- Document text is sent to Groq, so avoid confidential files.
+- Groq's rate limits can pause a check. Each claim takes up to two requests.
 
-## Example Workflow
+## Ideas for later
 
-### Input PDF Claim
-
-> Twitter has 330 million monthly active users.
-
-### Output
-
-**Verdict:** Inaccurate
-
-**Explanation:** Current reporting methods differ and this statistic is no longer considered accurate.
-
-**Correct Fact:** X primarily reports monetizable daily active users rather than monthly active users.
-
-## Assessment Requirements Covered
-
-* ✅ PDF Upload Interface
-* ✅ Automated Claim Extraction
-* ✅ Live Web Verification
-* ✅ Verified / Inaccurate / False Classification
-* ✅ Correct Fact Suggestions
-* ✅ Public Deployment
-* ✅ GitHub Repository
-* ✅ User-Friendly Interface
-
-## Known Limitations
-
-* The application checks up to 10 claims per document.
-* Only the first 48,000 characters of a document are read. The app says so when it stops early.
-* Scanned PDFs need OCR first, because they contain no text.
-* Groq rate limits can make a check pause between claims.
-* Verification quality depends on available web sources.
-* Some specialized claims may require manual review.
-
-## Future Improvements
-
-* Confidence scores for claims
-* Support for DOCX and web URLs
-* Bulk document processing
-* Overall document trust score
+- Word documents and web pages
+- Checking several documents at once
+- An overall score for a document
 
 ## Author
 
-**Shobhit Arora**
-
-GitHub: https://github.com/shobhit7781/Check-Facts
-
-Live Application: https://check-facts.vercel.app/
-
-Built using Groq, PDF.js, JavaScript, and Vercel.
+Shobhit Arora ([shobhit7781](https://github.com/shobhit7781))

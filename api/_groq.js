@@ -62,7 +62,11 @@ export function requireText(value, name, max) {
   return value.trim();
 }
 
-export async function askGroq(body) {
+export function optionalText(value, name, max) {
+  return value ? requireText(value, name, max) : '';
+}
+
+export async function askGroq(body, timeout = 52_000) {
   const key = process.env.GROQ_API_KEY;
   if (!key) throw new ApiError(503, 'The server has no Groq API key set.', { fatal: true });
 
@@ -72,7 +76,7 @@ export async function askGroq(body) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
       body: JSON.stringify({ model: MODEL, ...body }),
-      signal: AbortSignal.timeout(52_000),
+      signal: AbortSignal.timeout(timeout),
     });
     data = await res.json();
   } catch (err) {
@@ -87,7 +91,7 @@ export async function askGroq(body) {
     throw new ApiError(503, "Groq rejected the server's API key.", { fatal: true });
   }
   if (res.status === 404 || data?.error?.code === 'model_decommissioned') {
-    throw new ApiError(503, `The AI model (${MODEL}) is no longer available.`, { fatal: true });
+    throw new ApiError(503, `The AI model (${body.model || MODEL}) is no longer available.`, { fatal: true });
   }
   if (res.status === 429) {
     throw new ApiError(429, 'The AI service is at its usage limit.', {
