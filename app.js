@@ -222,7 +222,7 @@ function summarise(results) {
     [n('Inaccurate'), 'inaccurate'],
     [n('False'), 'false'],
     [n('Unverified'), "couldn't be verified"],
-  ].filter(([count]) => count).map(([count, label]) => `${count} ${label}`);
+  ].filter(([count]) => count).map(([count, label]) => `${count}\u00a0${label}`);
   return `${results.length} ${results.length === 1 ? 'claim' : 'claims'} checked: ${parts.join(', ')}`;
 }
 
@@ -237,7 +237,7 @@ async function check() {
   report = null;
   $('claims').replaceChildren();
   $('notice').textContent = '';
-  for (const id of ['report', 'download', 'check', 'choose']) $(id).hidden = true;
+  for (const id of ['example', 'report', 'download', 'check', 'choose']) $(id).hidden = true;
   $('stop').hidden = false;
   $('progress').value = 2;
   showMessage('Reading the PDF');

@@ -5,9 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FactCheck Agent</title>
 <meta name="description" content="Check the factual claims in a PDF against the live web.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%231d4e9e'/%3E%3Cpath d='M7 17l6 7L26 8' fill='none' stroke='%23fff' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:wght@400;600&family=Schibsted+Grotesk:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=Nanum+Pen+Script&family=Schibsted+Grotesk:wght@400;600;700;800&display=swap">
 <link rel="stylesheet" href="styles.css">
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script type="module" src="app.js"></script>
@@ -15,15 +16,14 @@
 <body>
 <main class="page">
   <header class="intro">
-    <div>
-      <h1>FactCheck Agent</h1>
-      <p>Give it a PDF. It finds up to 10 factual claims, searches the web for each one, and marks what holds up and what doesn't.</p>
-    </div>
-    <figure class="example">
-      <blockquote>The Eiffel Tower <mark class="false">opened in 1899</mark> <ins>opened in 1889</ins> and <mark class="verified">stands 330 metres tall</mark>.</blockquote>
-      <figcaption>An example of a checked sentence</figcaption>
-    </figure>
+    <h1>FactCheck Agent</h1>
+    <p>Give it a PDF. It finds up to 10 factual claims, searches the web for each one, and marks what holds up and what doesn't.</p>
   </header>
+
+  <figure class="example" id="example">
+    <figcaption>An example of a checked sentence</figcaption>
+    <blockquote>The Eiffel Tower opened in <span class="fix"><mark class="false">1899</mark><ins>1889</ins></span> and <mark class="verified">stands 330 metres tall.</mark></blockquote>
+  </figure>
 
   <section class="picker" id="picker" aria-label="Choose a PDF">
     <div>

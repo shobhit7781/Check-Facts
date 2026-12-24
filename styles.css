@@ -11,8 +11,10 @@
   --red: #b8232f;
   --green: #17694a;
   --ochre: #8a5200;
+  --strike: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 10' preserveAspectRatio='none'%3E%3Cpath d='M2 7C50 3 90 7 130 4S180 5 198 2' fill='none' stroke='%23b8232f' stroke-width='2.5' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
   --ui: 'Schibsted Grotesk', 'Segoe UI', sans-serif;
   --text: 'Literata', Georgia, serif;
+  --hand: 'Nanum Pen Script', 'Segoe Print', cursive;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -28,27 +30,61 @@ body {
 .page { max-width: 1040px; margin: 0 auto; padding: 56px 32px 96px; }
 
 h1, h2, p, ol, ul { margin: 0; }
-h1 { font-size: clamp(2.25rem, 5.5vw, 3.75rem); font-weight: 800; line-height: 1.02; letter-spacing: -0.03em; }
+h1 { font-size: 1.75rem; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; }
 h2 { font-size: 1.5rem; font-weight: 700; line-height: 1.25; letter-spacing: -0.01em; }
 
 a { color: var(--blue); text-underline-offset: 3px; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; }
 
-/* Opening: what it does, beside an example of the result */
-.intro { display: grid; grid-template-columns: 1fr 1fr; gap: 32px 64px; align-items: end; margin-bottom: 48px; }
-.intro p { margin-top: 20px; max-width: 42ch; color: var(--quiet); font-size: 1.0625rem; }
+/* Opening */
+.intro { display: grid; grid-template-columns: 176px minmax(0, 1fr); align-items: start; margin-bottom: 40px; }
+.intro p { max-width: 56ch; padding-left: 32px; font-size: 1.125rem; }
 
-.example { margin: 0; }
-.example blockquote { margin: 0; font: 400 1.5rem/1.9 var(--text); }
-.example figcaption { margin-top: 12px; color: var(--quiet); font-size: 0.875rem; }
-.example ins { color: var(--red); font-weight: 600; text-decoration: none; }
+/* The example is a sheet like the results, and gives way to them */
+.example { display: grid; grid-template-columns: 176px minmax(0, 1fr); margin: 0; background: var(--sheet); }
+.example figcaption { padding: 92px 24px 24px; background: var(--margin); color: var(--quiet); font-size: 0.9375rem; }
+.example blockquote { margin: 0; padding: 72px 24px 64px 32px; font: 400 clamp(1.75rem, 4.7vw, 3.0625rem)/1.75 var(--text); letter-spacing: -0.02em; }
+.example .fix { position: relative; white-space: nowrap; }
+/* One short word, so the stroke can sit on top of the digits */
+.example mark.false { position: relative; background: none; }
+.example mark.false::after {
+  content: '';
+  position: absolute;
+  inset: 0 -0.08em;
+  background: var(--strike) no-repeat left 56% / 100% 0.3em;
+}
+.example ins {
+  position: absolute;
+  left: 0.1em;
+  bottom: 68%;
+  color: var(--red);
+  font: 400 1.1em/1 var(--hand);
+  letter-spacing: 0;
+  text-decoration: none;
+  transform: rotate(-4deg);
+}
 
-/* Checker's marks */
-mark { background: none; color: inherit; text-underline-offset: 5px; text-decoration-thickness: 2px; }
-mark.verified { text-decoration: underline 2px var(--green); }
-mark.inaccurate { text-decoration: underline wavy 1.5px var(--ochre); }
-mark.false { text-decoration: line-through 2px var(--red); }
-mark.unverified { text-decoration: underline dotted 2px var(--quiet); }
+/* Checker's marks: pencil strokes, redrawn on each line the claim runs over */
+mark {
+  padding-bottom: 0.2em;
+  background: none no-repeat left bottom / 100% 0.3em;
+  color: inherit;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+mark.verified { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 10' preserveAspectRatio='none'%3E%3Cpath d='M2 6C40 3 70 8 110 5S170 4 198 6' fill='none' stroke='%2317694a' stroke-width='2.5' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); }
+mark.false { background-image: var(--strike); background-position: left 52%; }
+mark.inaccurate { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 10' preserveAspectRatio='none'%3E%3Cpath d='M0 5Q6 0 12 5T24 5' fill='none' stroke='%238a5200' stroke-width='2' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); background-repeat: repeat-x; background-size: 0.8em 0.3em; }
+mark.unverified { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 10' preserveAspectRatio='none'%3E%3Cpath d='M2 6L8 5' fill='none' stroke='%23465866' stroke-width='2' stroke-linecap='round' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E"); background-repeat: repeat-x; background-size: 0.6em 0.3em; }
+
+/* On load the example is checked once, in reading order */
+@media (prefers-reduced-motion: no-preference) {
+  .example mark.false::after { animation: draw 0.45s ease-out 0.5s backwards; }
+  .example ins { animation: write 0.2s ease-out 0.95s backwards; }
+  .example mark.verified { animation: draw 0.7s ease-out 1.3s backwards; }
+}
+@keyframes draw { from { background-size: 0 0.3em; } }
+@keyframes write { from { opacity: 0; } }
 
 /* Choosing a file */
 .picker {
@@ -57,15 +93,16 @@ mark.unverified { text-decoration: underline dotted 2px var(--quiet); }
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  padding: 32px;
-  background: var(--sheet);
+  padding: 36px 40px 36px 24px;
+  background: var(--blue);
+  color: #fff;
 }
-.picker.dragging { outline: 3px dashed var(--blue); outline-offset: -10px; }
-.picker strong { display: block; font-size: 1.25rem; overflow-wrap: anywhere; }
-.picker span { color: var(--quiet); }
+.picker.dragging { outline: 3px dashed #fff; outline-offset: -12px; }
+.picker strong { display: block; font-size: 1.5rem; line-height: 1.25; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.picker span { display: block; margin-top: 4px; color: #dbe6f5; }
 .picker .actions { display: flex; flex-wrap: wrap; gap: 12px; flex-shrink: 0; }
 .picker input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.picker input:focus-visible + label { outline: 3px solid var(--blue); outline-offset: 3px; }
+.picker :focus-visible, .picker input:focus-visible + label { outline: 3px solid #fff; outline-offset: 3px; }
 
 .button {
   display: inline-block;
@@ -75,11 +112,17 @@ mark.unverified { text-decoration: underline dotted 2px var(--quiet); }
   background: var(--blue);
   color: #fff;
   font: 600 1rem/1.25 var(--ui);
+  white-space: nowrap;
   cursor: pointer;
 }
 .button:hover { background: #163d7d; border-color: #163d7d; }
 .button.plain { background: transparent; color: var(--blue); }
 .button.plain:hover { background: var(--margin); }
+
+.picker .button { border-color: #fff; background: #fff; color: var(--blue); }
+.picker .button:hover { background: var(--desk); border-color: var(--desk); }
+.picker .button.plain { background: transparent; color: #fff; }
+.picker .button.plain:hover { background: #163d7d; border-color: #fff; }
 
 /* Progress and messages */
 .status { margin-top: 24px; }
@@ -116,8 +159,11 @@ mark.unverified { text-decoration: underline dotted 2px var(--quiet); }
 
 @media (max-width: 760px) {
   .page { padding: 32px 16px 64px; }
-  .intro { grid-template-columns: 1fr; }
-  .example blockquote { font-size: 1.25rem; }
+  .intro { grid-template-columns: 1fr; gap: 12px; margin-bottom: 28px; }
+  .intro p { padding: 0; font-size: 1.0625rem; }
+  .example { grid-template-columns: 1fr; }
+  .example figcaption { padding: 10px 20px; }
+  .example blockquote { padding: 32px 20px 36px; line-height: 1.95; }
   .picker, .report-head { flex-direction: column; align-items: flex-start; }
   .picker { padding: 24px 20px; }
   .claims { padding: 0; background: var(--sheet); }
