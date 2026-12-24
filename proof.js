@@ -33,6 +33,7 @@ export function joinItems(items) {
     from.push([item, at]);
   };
   items.forEach((item, i) => {
+    if (isRaised(item, items[i - 1])) add('^', i, 0);
     for (let at = 0; at < item.str.length; at++) add(item.str[at], i, at);
     if (item.hasEOL) add(' ', i, item.str.length);
   });
@@ -41,13 +42,23 @@ export function joinItems(items) {
 
 export const countWords = (text) => (text.match(/\S+/g) || []).length;
 
+// Small raised figures: a footnote number or an exponent. Without a sign,
+// "tall" and note 3 would read as "tall3", and 10 to the 9th as "109".
+function isRaised(item, before) {
+  if (!item.transform || !before?.transform || !before.str.trim() || !/^\d{1,3}$/.test(item.str.trim())) return false;
+  const size = ({ transform: t }) => Math.hypot(t[2], t[3]);
+  const lift = item.transform[5] - before.transform[5];
+  return size(item) < size(before) * 0.9 && lift > size(before) * 0.15 && lift < size(before);
+}
+
 // Reads the document's text, stopping as soon as it is over the size limit.
 export async function readPages(pdf) {
   const pages = [];
   let words = 0;
   let characters = 0;
   for (let i = 1; i <= pdf.numPages; i++) {
-    const page = joinItems((await (await pdf.getPage(i)).getTextContent()).items);
+    const content = await (await pdf.getPage(i)).getTextContent();
+    const page = { ...joinItems(content.items), styles: content.styles };
     pages.push(page);
     words += countWords(page.text);
     characters += page.text.length + 1;
@@ -110,12 +121,16 @@ export function sameClaim(a, b) {
 }
 
 // Letters and digits only, lower case, ligatures expanded. Quotes come back
-// from the AI with different punctuation, spacing or line-break hyphens.
-function fold(text) {
+// from the AI with different punctuation, spacing, accents or line-break hyphens.
+function fold(text, skipRaised = false) {
   let folded = '';
   const from = [];
   for (let i = 0; i < text.length; i++) {
-    for (const ch of text[i].normalize('NFKC').toLowerCase()) {
+    if (skipRaised && text[i] === '^') {
+      while (/\d/.test(text[i + 1] || '')) i += 1;
+      continue;
+    }
+    for (const ch of text[i].normalize('NFKD').toLowerCase()) {
       if (!/[\p{L}\p{N}]/u.test(ch)) continue;
       folded += ch;
       from.push(i);
@@ -129,24 +144,36 @@ function fold(text) {
 export function locate(quote, texts, firstPage = 0) {
   const needle = fold(quote).folded;
   if (!needle) return null;
-  const isWord = (ch) => ch !== undefined && /[\p{L}\p{N}]/u.test(ch);
   const order = [...texts.keys()].sort((a, b) => (a < firstPage) - (b < firstPage) || a - b);
-  for (const page of order) {
-    const text = texts[page];
-    const { folded, from } = fold(text);
-    for (let at = folded.indexOf(needle); at !== -1; at = folded.indexOf(needle, at + 1)) {
-      let start = from[at];
-      let end = from[at + needle.length - 1] + 1;
-      if (isWord(text[start - 1]) || isWord(text[end])) continue; // "1991" inside "11991"
-      // Keep symbols that belong to the figure: $40, 14%
-      const lead = quote.trim().match(/^[^\p{L}\p{N}\s]+/u)?.[0];
-      const tail = quote.trim().match(/[^\p{L}\p{N}\s]+$/u)?.[0];
-      if (lead && text.slice(0, start).endsWith(lead)) start -= lead.length;
-      if (tail && text.startsWith(tail, end)) end += tail.length;
-      return { page, start, end };
+  // Second time round, footnote numbers in the middle of the words are ignored.
+  for (const skipRaised of [false, true]) {
+    for (const page of order) {
+      const text = texts[page];
+      if (skipRaised && !text.includes('^')) continue;
+      const { folded, from } = fold(text, skipRaised);
+      for (let at = folded.indexOf(needle); at !== -1; at = folded.indexOf(needle, at + 1)) {
+        let start = from[at];
+        let end = from[at + needle.length - 1] + 1;
+        if (splitsWord(text[start - 1], text[start]) || splitsWord(text[end - 1], text[end])) continue;
+        // Keep symbols that belong to the figure: $40, 14%
+        const lead = quote.trim().match(/^[^\p{L}\p{N}\s]+/u)?.[0];
+        const tail = quote.trim().match(/[^\p{L}\p{N}\s]+$/u)?.[0];
+        if (lead && text.slice(0, start).endsWith(lead)) start -= lead.length;
+        if (tail && text.startsWith(tail, end)) end += tail.length;
+        return { page, start, end };
+      }
     }
   }
   return null;
+}
+
+// True when two neighbouring characters belong to one word or number, so
+// "1991" isn't found inside "11991". Some languages don't put spaces between words.
+function splitsWord(a = '', b = '') {
+  if (/\p{Nd}/u.test(a) && /\p{Nd}/u.test(b)) return true; // not ², which is a note or a power
+  const letter = /\p{L}/u;
+  const unspaced = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
+  return letter.test(a) && letter.test(b) && !unspaced.test(a) && !unspaced.test(b);
 }
 
 // The located words with a little of the surrounding text.
@@ -158,9 +185,10 @@ export function passage(text, start, end) {
   return { before, quote: text.slice(start, end), after };
 }
 
-// Boxes covering text[start..end] on the rendered page, one per line, as
-// percentages of the page so they hold at any size.
-export function boxes({ from, items }, start, end, viewport) {
+// Boxes covering text[start..end] on the rendered page, one per line. Sizes are
+// percentages of the page, so they hold at any scale. For text that doesn't run
+// left to right, angle (in degrees) turns the box about its top left corner.
+export function boxes({ from, items, styles = {} }, start, end, viewport) {
   const spans = new Map();
   for (let i = start; i < end; i++) {
     const [item, at] = from[i];
@@ -169,40 +197,53 @@ export function boxes({ from, items }, start, end, viewport) {
     else spans.set(item, [at, at]);
   }
   const ctx = document.createElement('canvas').getContext('2d');
-  ctx.font = '20px serif';
   const width = (s) => ctx.measureText(s).width;
 
   const lines = [];
   for (const [index, [first, last]] of spans) {
     const item = items[index];
     if (!item.str.trim()) continue;
+    // Letter widths differ between typewriter, sans and serif fonts.
+    ctx.font = `20px ${styles[item.fontName]?.fontFamily || 'serif'}`;
     const m = window.pdfjsLib.Util.transform(viewport.transform, item.transform);
-    if (Math.abs(m[1]) > Math.abs(m[0]) * 0.05) continue; // rotated text
+    const size = Math.hypot(m[0], m[1]) || 1;
+    const [ux, uy] = [m[0] / size, m[1] / size]; // the direction the text runs
+    const along = m[4] * ux + m[5] * uy;
+    const base = m[5] * ux - m[4] * uy;
     const height = Math.hypot(m[2], m[3]);
-    const full = width(item.str) || 1;
-    const scale = (item.width * viewport.scale) / full;
-    const left = m[4] + width(item.str.slice(0, first)) * scale;
-    const right = m[4] + width(item.str.slice(0, last + 1)) * scale;
+    const scale = (item.width * viewport.scale) / (width(item.str) || 1);
+    const left = along + width(item.str.slice(0, first)) * scale;
+    const right = along + width(item.str.slice(0, last + 1)) * scale;
     const line = lines.at(-1);
-    if (line && Math.abs(line.base - m[5]) < height * 0.4) {
+    if (line && Math.abs(line.ux - ux) + Math.abs(line.uy - uy) < 0.02 && Math.abs(line.base - base) < Math.max(height, line.height) * 0.5) {
       line.left = Math.min(line.left, left);
       line.right = Math.max(line.right, right);
       line.height = Math.max(line.height, height);
     } else {
-      lines.push({ left, right, base: m[5], height });
+      lines.push({ ux, uy, left, right, base, height });
     }
   }
-  return lines.map((l) => ({
-    left: (l.left / viewport.width) * 100,
-    top: ((l.base - l.height * 0.95) / viewport.height) * 100,
-    width: ((l.right - l.left) / viewport.width) * 100,
-    height: ((l.height * 1.35) / viewport.height) * 100,
-  }));
+  return lines.map(({ ux, uy, left, right, base, height }) => {
+    const top = base - height * 0.95;
+    const angle = (Math.atan2(uy, ux) * 180) / Math.PI;
+    return {
+      left: ((left * ux - top * uy) / viewport.width) * 100,
+      top: ((left * uy + top * ux) / viewport.height) * 100,
+      width: ((right - left) / viewport.width) * 100,
+      height: ((height * 1.35) / viewport.height) * 100,
+      angle: Math.abs(angle) < 0.5 ? 0 : angle,
+    };
+  });
 }
 
-// Draws a page sharply at the given CSS width.
+// Draws a page sharply at the given CSS width, within the sizes browsers can handle.
 export async function renderPage(page, cssWidth) {
-  const scale = (cssWidth / page.getViewport({ scale: 1 }).width) * Math.min(window.devicePixelRatio || 1, 2);
+  const { width, height } = page.getViewport({ scale: 1 });
+  const scale = Math.min(
+    (cssWidth / width) * Math.min(window.devicePixelRatio || 1, 2),
+    8_000 / Math.max(width, height),
+    Math.sqrt(16_000_000 / (width * height)),
+  );
   const viewport = page.getViewport({ scale });
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(viewport.width);

@@ -10,10 +10,11 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=Nanum+Pen+Script&family=Schibsted+Grotesk:wght@400;600;700;800&display=swap">
 <link rel="stylesheet" href="styles.css">
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" integrity="sha384-/1qUCSGwTur9vjf/z9lmu/eCUYbpOTgSjmpbMQZ1/CtX2v/WcAIKqRv+U1DUCG6e" crossorigin="anonymous"></script>
 <script type="module" src="app.js"></script>
 </head>
 <body data-view="home">
+<p class="unseen" id="live" role="status"></p>
 <main>
   <section class="hero">
     <div class="lead">
@@ -35,7 +36,7 @@
       </div>
 
       <div class="status" id="status" hidden>
-        <p class="message" id="message" role="status"></p>
+        <p class="message" id="message"></p>
         <progress id="progress" max="100" value="0" aria-label="Checking progress"></progress>
       </div>
     </div>
@@ -76,9 +77,13 @@
   <section class="report" id="report" hidden>
     <div class="report-head">
       <div>
-        <h2 id="summary"></h2>
+        <h2 id="summary" tabindex="-1"></h2>
       </div>
-      <button class="button plain" id="download" type="button" hidden>Download report</button>
+      <div class="downloads" id="downloads" hidden>
+        <button class="button" id="downloadPdf" type="button">Download marked-up PDF</button>
+        <button class="button plain" id="downloadList" type="button">Download as a list</button>
+        <p class="message error" id="downloadError" role="alert" hidden></p>
+      </div>
     </div>
     <div id="proof"></div>
   </section>

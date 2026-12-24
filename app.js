@@ -1,4 +1,5 @@
 import { boxes, describe, locate, MAX_WORDS, openPdf, passage, pickClaims, readPages, renderPage, splitText } from './proof.js';
+import { markUpPdf } from './markup.js';
 
 const MAX_CLAIMS = 5; // each costs roughly 9,000 to 15,000 of Groq's daily tokens
 const MAX_WAIT = 90; // seconds; a longer limit means the daily quota is gone
@@ -36,6 +37,9 @@ async function setFile(next) {
     return;
   }
   file = next;
+  claims = [];
+  $('proof').replaceChildren();
+  $('preview').replaceChildren();
   $('fileName').textContent = file.name;
   $('fileInfo').textContent = file.size < 1048576
     ? `${Math.max(1, Math.round(file.size / 1024))} KB`
@@ -73,6 +77,8 @@ async function setFile(next) {
     pages = read.pages;
     $('fileInfo').textContent += `, ${read.words.toLocaleString()} words`;
     $('check').hidden = false;
+    announce(`${file.name} is ready to check`);
+    if (document.activeElement === $('fileInput')) $('check').focus();
   } catch (err) {
     if (opening !== pdf) return;
     showMessage(err.message, true);
@@ -92,7 +98,13 @@ addEventListener('drop', (e) => {
   setFile(e.dataTransfer.files[0]);
 });
 
+// Spoken by screen readers, from a region that is always on the page.
+function announce(text) {
+  $('live').textContent = text;
+}
+
 function showMessage(text, isError = false) {
+  announce(text);
   $('status').hidden = false;
   $('progress').hidden = !run;
   $('message').textContent = text;
@@ -103,6 +115,7 @@ function showMessage(text, isError = false) {
 
 function pause(seconds, signal) {
   return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason);
     const timer = setTimeout(resolve, seconds * 1000);
     signal.addEventListener('abort', () => { clearTimeout(timer); reject(signal.reason); }, { once: true });
   });
@@ -113,13 +126,23 @@ function fatal(message) {
 }
 
 async function post(path, body, signal) {
+  let retried = false; // one more try after a passing fault
   for (let attempt = 1; ; attempt++) {
-    const res = await fetch(path, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal,
-    });
+    let res;
+    try {
+      res = await fetch(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal,
+      });
+    } catch (err) {
+      if (signal.aborted) throw err;
+      if (retried) throw fatal('The server could not be reached. Check your connection and try again.');
+      retried = true;
+      await pause(2, signal);
+      continue;
+    }
     const data = await res.json().catch(() => null);
     if (res.ok && data) return data;
 
@@ -129,15 +152,16 @@ async function post(path, body, signal) {
       if (wait > MAX_WAIT) throw fatal('The free AI allowance for today is used up. Try again in a few hours.');
       if (attempt === 10) throw fatal('The AI service is busy with other checks. Try again in a few minutes.');
       const resume = $('message').textContent;
+      announce(`Waiting ${wait} seconds for the AI service's rate limit to clear`);
       for (let s = wait; s > 0; s--) {
-        showMessage(`Waiting ${s}s for the AI service's rate limit to clear`);
+        $('message').textContent = `Waiting ${s}s for the AI service's rate limit to clear`; // not announced every second
         await pause(1, signal);
       }
-      showMessage(resume);
+      $('message').textContent = resume;
       continue;
     }
-    // One more try after a passing fault, so it doesn't cost a claim its verdict.
-    if (res.status >= 500 && attempt === 1) {
+    if (res.status >= 500 && data?.retry !== false && !retried) {
+      retried = true;
       await pause(2, signal);
       continue;
     }
@@ -213,12 +237,14 @@ async function buildProof(doc) {
     sheet.style.aspectRatio = `${viewport.width} / ${viewport.height}`;
     sheet.setAttribute('aria-hidden', 'true'); // the notes carry the same content
     for (const c of own) {
-      c.strokes = boxes(pages[index], c.start, c.end, viewport).map((box) => {
+      c.marks = boxes(pages[index], c.start, c.end, viewport);
+      c.strokes = c.marks.map((box) => {
         const stroke = el('span', 'stroke');
-        for (const [side, value] of Object.entries(box)) stroke.style[side] = `${value}%`;
+        for (const side of ['left', 'top', 'width', 'height']) stroke.style[side] = `${box[side]}%`;
+        if (box.angle) stroke.style.transform = `rotate(${box.angle}deg)`;
         return stroke;
       });
-      c.top = parseFloat(c.strokes[0]?.style.top) || 0;
+      c.top = c.marks[0]?.top || 0;
       sheet.append(...c.strokes);
       pair(c);
     }
@@ -266,8 +292,9 @@ function pair(c) {
 function paint(c) {
   const kind = c.verdict.toLowerCase();
   c.note.className = `note ${kind}`;
+  c.note.setAttribute('aria-label', `${LABELS[c.verdict]}: ${c.passage ? c.passage.quote : c.claim}`);
   c.note.replaceChildren(
-    el('h3', '', LABELS[c.verdict]),
+    el('h4', '', LABELS[c.verdict]),
     el('p', 'quoted', c.passage ? c.passage.quote : c.claim),
     ...details(c),
   );
@@ -299,17 +326,16 @@ function summarise() {
 async function check() {
   run = new AbortController();
   const { signal } = run;
-  claims = [];
-  relayout = () => {};
-  $('proof').replaceChildren();
-  for (const id of ['report', 'download', 'check', 'choose']) $(id).hidden = true;
+  for (const id of ['downloads', 'downloadError', 'check', 'choose']) $(id).hidden = true;
   $('stop').hidden = false;
+  $('stop').focus({ preventScroll: true });
   $('progress').value = 2;
   showMessage('Finding claims');
 
   const update = (c, state) => { Object.assign(c, state); paint(c); summarise(); };
   let closing = 'Finished';
   let failed = false;
+  let started = false; // until then, any earlier results stay on the page
   try {
     const doc = await pdf;
     const texts = pages.map((p) => p.text);
@@ -325,6 +351,9 @@ async function check() {
     const placed = listed.filter((c) => c.passage).sort((a, b) => a.page - b.page || a.start - b.start);
     claims = [...placed, ...listed.filter((c) => !c.passage)];
 
+    started = true;
+    relayout = () => {};
+    $('proof').replaceChildren();
     setView('proof');
     $('report').hidden = false;
     scrollTo(0, 0);
@@ -344,11 +373,12 @@ async function check() {
         answer = { verdict: 'Unverified', explanation: `This check failed: ${err.message}` };
       }
       update(c, answer);
+      announce(`Claim ${i + 1} of ${claims.length}: ${LABELS[c.verdict]}`);
     }
   } catch (err) {
     failed = !signal.aborted;
     closing = failed ? err.message : 'Stopped';
-    const left = claims.filter((c) => PENDING.includes(c.verdict));
+    const left = !started ? [] : claims.filter((c) => PENDING.includes(c.verdict));
     if (left.length) closing = `${closing.replace(/\.$/, '')}. ${left.length} of ${claims.length} claims were not checked.`;
     for (const c of left) {
       c.verdict = 'Skipped';
@@ -357,11 +387,17 @@ async function check() {
   }
 
   run = null;
+  const focused = document.activeElement === $('stop');
   $('stop').hidden = true;
   $('check').textContent = claims.length ? 'Check again' : 'Check this PDF';
   $('check').hidden = $('choose').hidden = false;
   showMessage(closing, failed);
-  if (claims.length && summarise()) $('download').hidden = false;
+  if (claims.length) {
+    if (summarise()) $('downloads').hidden = false;
+    announce(`${closing.replace(/\.$/, '')}. ${$('summary').textContent}.`);
+  }
+  // The button that had the focus is gone, so hand it on.
+  if (focused) $(claims.length ? 'summary' : 'check').focus({ preventScroll: true });
 }
 
 $('check').addEventListener('click', check);
@@ -379,15 +415,44 @@ function reportItem(c) {
   return el('li', 'claim', verdict, el('div', 'finding', el('p', 'passage', ...words), ...details(c)));
 }
 
+function save(parts, type, ending) {
+  const url = URL.createObjectURL(new Blob(parts, { type }));
+  const link = el('a');
+  link.href = url;
+  link.download = `${file.name.replace(/\.pdf$/i, '')} ${ending}`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// The original PDF with the marks and notes added.
+$('downloadPdf').addEventListener('click', async () => {
+  const button = $('downloadPdf');
+  $('downloadError').hidden = true;
+  button.disabled = true;
+  button.textContent = 'Preparing the PDF';
+  try {
+    save([await markUpPdf(file, await pdf, claims, LABELS)], 'application/pdf', 'marked up.pdf');
+  } catch (err) {
+    console.error(err);
+    $('downloadError').textContent = err.message;
+    $('downloadError').hidden = false;
+  }
+  button.disabled = false;
+  button.textContent = 'Download marked-up PDF';
+});
+
 // A single HTML file that opens anywhere.
-$('download').addEventListener('click', async () => {
+$('downloadList').addEventListener('click', async () => {
   const css = await fetch('styles.css').then((r) => (r.ok ? r.text() : '')).catch(() => '');
   const doc = document.implementation.createHTMLDocument(`Fact check: ${file.name}`);
   const meta = doc.createElement('meta');
   meta.setAttribute('charset', 'utf-8');
+  const viewport = doc.createElement('meta');
+  viewport.name = 'viewport';
+  viewport.content = 'width=device-width, initial-scale=1';
   const style = doc.createElement('style');
   style.textContent = css;
-  doc.head.prepend(meta);
+  doc.head.prepend(meta, viewport);
   doc.head.append(style);
 
   const main = el('main', 'printout', el('h2', '', file.name), el('p', '', $('summary').textContent),
@@ -395,10 +460,5 @@ $('download').addEventListener('click', async () => {
   main.append(el('ol', 'claims', ...claims.map(reportItem)));
   doc.body.append(main);
 
-  const url = URL.createObjectURL(new Blob(['<!DOCTYPE html>\n', doc.documentElement.outerHTML], { type: 'text/html' }));
-  const link = el('a');
-  link.href = url;
-  link.download = `${file.name.replace(/\.pdf$/i, '')} fact check.html`;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  save(['<!DOCTYPE html>\n', doc.documentElement.outerHTML], 'text/html', 'fact check.html');
 });

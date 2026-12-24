@@ -17,7 +17,7 @@ Reports, presentations and AI-written content often carry outdated statistics, w
 - Draws a mark over each claim on the PDF page, with a note beside it
 - Shows the correct fact, the sources and the sentence each verdict relies on
 - Updates claim by claim as it works, and can be stopped at any time
-- Downloads the results as a single HTML report
+- Downloads your PDF with the marks drawn on it and the notes in an added margin, or the results as a single HTML page
 
 ### Verdicts
 
@@ -54,13 +54,14 @@ index.html          the page
 styles.css
 app.js              choosing a file, running checks, showing results
 proof.js            reads the PDF and finds claims on its pages
+markup.js           Draws the marks and notes onto a copy of the PDF
 api/
   extract.js        POST /api/extract: finds claims in text
   verify.js         POST /api/verify: checks one claim
   _check.js         the fact-checking method
   _groq.js          Groq client, request limits and error handling
 eval/
-  claims.json       30 claims with known answers
+  claims.json       100 claims with known answers
   run.js            measures accuracy against them
 test/
   algorithm.test.js
@@ -94,7 +95,7 @@ vercel dev
 
 ```bash
 npm test                # checks the logic, with no network or key needed
-npm run eval            # runs all 30 known claims through Groq
+npm run eval            # all 100 known claims; takes several days of the free quota
 npm run eval -- 10      # runs only the first 10
 ```
 
@@ -114,7 +115,7 @@ Groq's free plan gives each model 200,000 tokens a day, shared by everyone using
 | --- | --- | --- |
 | Words per PDF | 3,000 | `MAX_WORDS` in `proof.js` |
 | Claims per PDF | 5 | `MAX_CLAIMS` in `app.js` |
-| Requests per visitor per day | 24, about 3 PDFs | `MAX_PER_DAY` in `api/_groq.js` |
+| Points per visitor per day | 54, about 3 PDFs | `MAX_PER_DAY` in `api/_groq.js` |
 
 When the main model's allowance runs out, the second model takes over. The visitor limit is kept in memory, so it is approximate; a strict one would need a shared store such as Upstash.
 
@@ -125,7 +126,9 @@ When the main model's allowance runs out, the second model takes over. The visit
 - Scanned PDFs have no text, so they need OCR first.
 - Private facts, such as a company's internal results, usually can't be verified.
 - Document text is sent to Groq, so avoid confidential files.
-- Groq's rate limits can pause a check. Each claim takes up to two requests.
+- Claims in Arabic or Hebrew usually can't be placed on the page, so they are listed separately. Marks in Hindi and similar scripts can be slightly off.
+- Password-protected PDFs can't be checked.
+- Groq's rate limits can pause a check. Each claim takes two requests, or a few more when Groq returns a malformed answer.
 
 ## Ideas for later
 

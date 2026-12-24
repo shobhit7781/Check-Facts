@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CHUNK, joinItems, locate, passage, pickClaims, readPages, sameClaim, splitText } from '../proof.js';
 import { decide, findAnswer, listSources, matchQuote, numbersClash } from '../api/_check.js';
-import { ApiError, isResting, MODEL, SECOND_MODEL, withFallback } from '../api/_groq.js';
+import { ApiError, isResting, MODEL, route, SECOND_MODEL, withFallback } from '../api/_groq.js';
 import { cleanClaims } from '../api/extract.js';
 
 const found = (quote, text) => {
@@ -85,7 +85,7 @@ test('only pages in the search record count as confirmed', () => {
   assert.deepEqual(listSources([{ url: 'javascript:alert(1)' }, { url: 'nope' }, null], []), []);
 });
 
-const source = (stance, url = 'https://a.org/x', quote = 'It is so.') => ({ url, title: 'A', quote, stance, confirmed: true });
+const source = (stance, url = 'https://a.org/x', quote = 'It is so.') => ({ url, title: 'A', quote, stance, confirmed: true, match: 'exact', passage: '' });
 const ruling = (verdict, extra) => ({ verdict, kind: 'none', claimed: null, found: null, ...extra });
 const both = [source('supports'), source('supports', 'https://b.org/y')];
 const against = [source('contradicts'), source('contradicts', 'https://b.org/y')];
@@ -176,4 +176,71 @@ test('a malformed answer or an exhausted allowance moves to the second model', a
     if (model === MODEL) throw new ApiError(429, 'daily', { retryAfter: 600 });
   });
   assert.ok(isResting(MODEL) && !isResting(SECOND_MODEL));
+});
+
+test('footnote numbers and exponents are kept apart from the words', () => {
+  const item = (str, size, y) => ({ str, transform: [size, 0, 0, size, 0, y] });
+  const { text } = joinItems([item('Everest', 12, 100), item('12', 8, 104), item(' is tall', 12, 100)]);
+  assert.equal(text, 'Everest^12 is tall');
+  assert.equal(found('Everest is tall', text), text);
+  assert.equal(joinItems([item('10', 12, 100), item('9', 8, 104)]).text, '10^9');
+  assert.equal(found('is 8,849 metres tall', 'it is 8,849 metres tall3 today'), 'is 8,849 metres tall');
+});
+
+test('finds claims in languages written without spaces', () => {
+  assert.equal(found('高さは3776メートル', '富士山の高さは3776メートルです'), '高さは3776メートル');
+  assert.equal(found('art', 'the party'), null);
+});
+
+test('a quote that drops a "not" is rejected', () => {
+  const page = 'the review found that the vaccine does not cause autism in any group that was studied';
+  assert.equal(matchQuote('the vaccine ... cause autism', page), false);
+  assert.equal(matchQuote('found that the vaccine does cause autism in any group that was studied', page), false);
+  assert.equal(matchQuote('the vaccine does not cause autism', page).kind, 'exact');
+  assert.equal(matchQuote('in any group ... the vaccine does not', page), false); // wrong order
+});
+
+test('corrections may only use figures from the evidence', () => {
+  const evidence = [source('contradicts', undefined, 'The bridge is 503 metres long and opened in 1932.')];
+  const fact = (correct_fact) => decide({ verdict: 'False', correct_fact }, ruling('False'), evidence).correctFact;
+  assert.equal(fact('It is about 500 metres long.'), 'It is about 500 metres long.');
+  assert.equal(fact('It is 999 metres long.'), '');
+  assert.equal(fact('It opened in 1931.'), '');
+});
+
+test('without page text, only visited pages count, and the reader is told', () => {
+  const unchecked = (confirmed) => decide({ verdict: 'Verified' }, ruling('Verified'), [{ ...both[0], match: null, confirmed }]);
+  assert.equal(unchecked(false).verdict, 'Unverified');
+  assert.match(unchecked(true).caveat, /couldn't be compared/);
+  assert.match(decide({ verdict: 'Verified' }, ruling('Verified', { independent: false }), both).caveat, /same AI model/);
+});
+
+test('a claim that changes the figure in its quote is dropped', () => {
+  const text = 'The bridge is 1,503 metres long.';
+  assert.equal(cleanClaims([{ quote: 'is 1,503 metres', claim: 'The bridge is 1,530 metres long.' }], text).length, 0);
+  assert.equal(cleanClaims([{ quote: 'is 1,503 metres', claim: 'The bridge was 1503 metres long in 2020.' }], text).length, 1);
+});
+
+test('hostile text is handled quickly', () => {
+  const started = Date.now();
+  findAnswer('{'.repeat(3000) + '}'.repeat(3000));
+  listSources([{ url: 'https://a.org/x', quote: 'some words to look for' }], [{ output: `URL: https://a.org/x\n【1†${'a'.repeat(60_000)} https://b.org/${'.'.repeat(60_000)}` }]);
+  assert.ok(Date.now() - started < 1500, `took ${Date.now() - started} ms`);
+});
+
+test('routes refuse other sites and limit each visitor, even in parallel', async () => {
+  const handler = route(3, async () => ({ ok: true }));
+  const call = (headers, ip) => new Promise((resolve) => {
+    const res = { setHeader() {}, status(s) { this.code = s; return this; }, json() { resolve(this.code); } };
+    handler({ method: 'POST', body: {}, headers: { 'content-type': 'application/json', 'x-forwarded-for': ip, ...headers } }, res);
+  });
+  assert.equal(await call({ 'sec-fetch-site': 'cross-site' }, '1'), 403);
+  assert.equal(await call({ 'content-type': 'application/x-www-form-urlencoded' }, '1'), 415);
+  const codes = await Promise.all(Array.from({ length: 20 }, () => call({}, '2')));
+  assert.equal(codes.filter((c) => c === 200).length, 18);
+});
+
+test('accents match however they are stored, and raised figures are not part of a year', () => {
+  assert.equal(found('Sao Tomé cafés', 'in S\u0061\u0303o Tome\u0301 cafe\u0301s today'), 'S\u0061\u0303o Tome\u0301 cafe\u0301s');
+  assert.equal(found('fell in 1991', 'It fell in 1991² or so'), 'fell in 1991');
 });

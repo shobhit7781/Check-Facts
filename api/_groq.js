@@ -7,11 +7,12 @@ export const SECOND_MODEL = 'openai/gpt-oss-20b';
 
 export class ApiError extends Error {
   // fatal: retrying or moving to the next claim cannot help.
-  constructor(status, message, { fatal = false, retryAfter, garbled = false } = {}) {
+  constructor(status, message, { fatal = false, retryAfter, garbled = false, retry = true } = {}) {
     super(message);
     this.status = status;
     this.fatal = fatal;
     this.retryAfter = retryAfter;
+    this.retry = retry; // false when every fallback has already been tried
     this.garbled = garbled; // the model's output was malformed; another try may work
   }
 }
@@ -23,22 +24,24 @@ const WINDOW_MS = 60_000;
 const MAX_PER_WINDOW = 20;
 
 // Groq's free plan allows a fixed number of tokens a day, shared by every
-// visitor. One document takes up to 8 successful requests, so this is about
-// three documents each. Best effort, for the same reason as above.
+// visitor. Finding claims costs 1 point and checking one costs 3, so a document
+// takes up to 18 and this is about three documents each. Best effort, for the same reason as above.
 const usedToday = new Map();
-const MAX_PER_DAY = 24;
+const MAX_PER_DAY = 54;
 
 const visitor = (req) => req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || 'unknown';
 
-function checkAllowance(ip) {
+function charge(ip, points) {
   const today = new Date().toISOString().slice(0, 10);
   if (usedToday.day !== today) {
     usedToday.clear();
     usedToday.day = today;
   }
-  if ((usedToday.get(ip) || 0) >= MAX_PER_DAY) {
+  const used = usedToday.get(ip) || 0;
+  if (used + points > MAX_PER_DAY) {
     throw new ApiError(429, "You've reached today's limit for checking documents. Come back tomorrow.", { fatal: true });
   }
+  usedToday.set(ip, used + points);
 }
 
 function throttle(ip) {
@@ -54,30 +57,48 @@ function throttle(ip) {
   }
 }
 
-// Wraps a route: POST only, throttled, errors returned as JSON.
-export function route(handle) {
+// Wraps a route: same-site JSON POSTs only, throttled, errors returned as JSON.
+export function route(points, handle) {
   return async (req, res) => {
+    const ip = visitor(req);
+    let charged = false;
     try {
       if (req.method !== 'POST') {
         res.setHeader('Allow', 'POST');
         throw new ApiError(405, 'Method not allowed.');
       }
-      const ip = visitor(req);
+      // Stops other websites from spending the allowance through their visitors.
+      if (req.headers['sec-fetch-site'] === 'cross-site') throw new ApiError(403, 'Not allowed from another site.');
+      if (!/^application\/json\b/i.test(req.headers['content-type'] || '')) throw new ApiError(415, 'Send JSON.');
       throttle(ip);
-      checkAllowance(ip);
-      const answer = await handle(req.body || {});
-      usedToday.set(ip, (usedToday.get(ip) || 0) + 1); // failed requests are free
-      res.status(200).json(answer);
+      const body = readBody(req);
+      charge(ip, points); // before the work, so parallel requests can't slip past
+      charged = true;
+      res.status(200).json(await handle(body));
     } catch (err) {
       if (!(err instanceof ApiError)) console.error(err);
       const known = err instanceof ApiError;
+      // Nothing was spent on requests that were refused.
+      if (charged && known && (err.fatal || [400, 413, 429].includes(err.status))) {
+        usedToday.set(ip, Math.max(0, (usedToday.get(ip) || 0) - points));
+      }
       res.status(known ? err.status : 500).json({
         error: known ? err.message : 'Something went wrong on the server.',
         fatal: known && err.fatal,
+        retry: !known || err.retry,
         retryAfter: err.retryAfter,
       });
     }
   };
+}
+
+// Vercel parses the body when it is first read, and throws if it isn't JSON.
+function readBody(req) {
+  try {
+    return req.body || {};
+  } catch {
+    throw new ApiError(400, 'The request was not valid JSON.');
+  }
 }
 
 export function requireText(value, name, max) {
@@ -98,6 +119,7 @@ export const isResting = (model) => resting.get(model) > Date.now();
 
 export async function withFallback(ask) {
   let failure;
+  let garbled;
   // The last try is warmer, since a repeat at the same setting tends to fail the same way.
   for (const [model, temperature] of [[MODEL, 0.1], [SECOND_MODEL, 0.1], [SECOND_MODEL, 0.7]]) {
     if (isResting(model)) continue;
@@ -105,10 +127,14 @@ export async function withFallback(ask) {
       return await ask(model, temperature);
     } catch (err) {
       failure = err;
+      if (err.garbled) garbled = err;
       if (err.retryAfter > 60) resting.set(model, Date.now() + err.retryAfter * 1000);
       else if (!err.garbled) throw err;
     }
   }
+  // A malformed answer is worth reporting as just that, even if the second
+  // model turned out to be exhausted.
+  if (garbled) throw new ApiError(garbled.status, garbled.message, { retry: false });
   throw failure || new ApiError(429, 'The AI service is at its usage limit.', {
     retryAfter: Math.ceil((Math.min(...resting.values()) - Date.now()) / 1000),
   });

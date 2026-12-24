@@ -1,5 +1,5 @@
 // Measures the fact-checker against claims with known answers.
-//   npm run eval            all claims
+//   npm run eval            all claims (several days of the free Groq quota)
 //   npm run eval -- 10      the first 10 (uses less of the Groq quota)
 //   npm run eval -- 11-20   numbers 11 to 20
 // Needs GROQ_API_KEY in .env. Makes real, metered requests: up to two per claim.
